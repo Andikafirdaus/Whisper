@@ -10,6 +10,39 @@ import com.example.still_wave_music_player.utils.DevicePerformanceProfile
  * aturan eligibility yang sama tanpa mengubah MediaSession secara langsung.
  */
 object AutoMixTransitionPolicy {
+    internal const val DURASI_BLEND_MIN_MS = 1_000L
+    private const val SELISIH_TEMPO_SEDANG_MAKS = 0.10
+    private const val DURASI_TEMPO_SEDANG_MAKS_MS = 3_000L
+    private const val DURASI_TEMPO_BESAR_MAKS_MS = 1_800L
+
+    internal enum class TingkatTempo(val label: String, val batasMs: Long = Long.MAX_VALUE) {
+        TANPA_DATA("tanpa data"),
+        SAMA("sama"),
+        SEDANG("sedang", DURASI_TEMPO_SEDANG_MAKS_MS),
+        BESAR("besar", DURASI_TEMPO_BESAR_MAKS_MS)
+    }
+
+    internal fun tingkatTempo(selisihRelatif: Double?): TingkatTempo = when {
+        selisihRelatif == null || !selisihRelatif.isFinite() || selisihRelatif < 0.0 -> TingkatTempo.TANPA_DATA
+        selisihRelatif <= BeatAligner.TEMPO_BEDA_MAKS -> TingkatTempo.SAMA
+        selisihRelatif <= SELISIH_TEMPO_SEDANG_MAKS -> TingkatTempo.SEDANG
+        else -> TingkatTempo.BESAR
+    }
+
+    internal fun durasiBerdasarkanTempo(durasiDasarMs: Long, selisihRelatif: Double?): Long =
+        durasiDasarMs.coerceAtMost(tingkatTempo(selisihRelatif).batasMs).coerceAtLeast(DURASI_BLEND_MIN_MS)
+
+    internal fun selisihTempoRelatif(bpmA: Double?, bpmB: Double?, pakaiProfil: Boolean): Double? {
+        if (!pakaiProfil || bpmA == null || bpmB == null ||
+            !bpmA.isFinite() || !bpmB.isFinite() || bpmA <= 0.0 || bpmB <= 0.0
+        ) return null
+        return (kotlin.math.abs(bpmA - bpmB) / bpmA).takeIf { it.isFinite() }
+    }
+
+    internal fun durasiBlendAkhir(durasiDasarMs: Long, selisihRelatif: Double?, sisaUntukLimitMs: Long): Long =
+        durasiBerdasarkanTempo(durasiDasarMs, selisihRelatif)
+            .coerceAtMost(sisaUntukLimitMs.coerceAtLeast(DURASI_BLEND_MIN_MS))
+
     /**
      * Apakah blend dua pemutar boleh dipakai, berdasarkan mode Auto Mix dan
      * kemampuan perangkat. Syarat lain (online, Listening Together, Repeat One)

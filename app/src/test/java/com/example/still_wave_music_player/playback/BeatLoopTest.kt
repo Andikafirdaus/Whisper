@@ -90,6 +90,20 @@ class BeatLoopTest {
     }
 
     @Test
+    fun fivePercentDifferenceIsEligibleForBeatLoopCorrection() {
+        val a = grid(periodSec = 60.0 / 100.0)
+        for (bpmB in listOf(95.0, 105.0)) {
+            val b = grid(periodSec = 60.0 / bpmB)
+            assertTrue("A=${a.bpm}, B=$bpmB should be eligible", BeatLoop.layak(a, b))
+            val dasar = BeatLoop.kecepatanDasar(a, b)
+            for (galat in listOf(-0.2, 0.0, 0.2)) {
+                val kecepatan = BeatLoop.kecepatan(dasar, galat)
+                assertTrue("B=$bpmB, error=$galat, speed=$kecepatan", kecepatan in 0.92..1.08)
+            }
+        }
+    }
+
+    @Test
     fun layakFalseForMissingGridOrLowInlier() {
         val good = grid()
         assertFalse(BeatLoop.layak(null, good))

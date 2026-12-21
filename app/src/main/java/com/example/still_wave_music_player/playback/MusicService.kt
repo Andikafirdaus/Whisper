@@ -1029,16 +1029,17 @@ class MusicService : MediaSessionService() {
         } else {
             val deck = controller.player
             if (deck != null) {
-                val startThresholdMs = computeAutoMixBlend(player, deck).durationMs + 1_000L
-                // Waktu mulai blend memakai sisa efektif bila profil dipakai.
                 val sisaUntukBlend = if (timing.pakaiProfil) timing.sisaEfektifMs else remainingMs
+                val keputusan = decideAutoMixBlend(player, deck, timing.pakaiProfil, sisaUntukBlend)
+                val startThresholdMs = keputusan.durasiAkhirMs + 1_000L
                 if (sisaUntukBlend <= startThresholdMs) {
                     startAutoMixBlend(
                         player,
                         remainingMs,
                         effectiveRemainingMs = timing.sisaEfektifMs,
                         trailingSilenceMs = summary?.trailingSilenceMs ?: 0L,
-                        timingSumber = timing.sumber
+                        timingSumber = timing.sumber,
+                        keputusan = keputusan
                     )
                 } else {
                     logBlendDiagnostic(
@@ -1056,9 +1057,10 @@ class MusicService : MediaSessionService() {
     private fun startAutoMixBlend(
         player: ExoPlayer,
         remainingMs: Long,
-        effectiveRemainingMs: Long = remainingMs,
-        trailingSilenceMs: Long = 0L,
-        timingSumber: String = "aturan-lama"
+        effectiveRemainingMs: Long,
+        trailingSilenceMs: Long,
+        timingSumber: String,
+        keputusan: AutoMixBlendDecision
     ) {
         val controller = transitionController ?: return
         val deck = controller.player ?: return
@@ -1075,19 +1077,26 @@ class MusicService : MediaSessionService() {
         isFadingIn = false
         blendPhase = BlendPhase.SEBELUM_HANDOFF
         blendOldActive = null
-        val requested = computeAutoMixBlend(player, deck)
-        // Durasi blend di-limit oleh sisa efektif lagu agar tidak melewati ujung
-        // efektif (durasi - senyap) bila profil dipakai.
-        val sisaUntukLimit = if (timingSumber == "profil") effectiveRemainingMs else remainingMs
-        val blendMs = requested.durationMs.coerceAtMost(sisaUntukLimit.coerceAtLeast(1_000L))
+
+        val blendMs = keputusan.durasiAkhirMs
         Log.d(
             "MusikPlayer",
-            "AUTOMIX durasi=${blendMs} alasan=${requested.alasan}"
+            "AUTOMIX durasi=${blendMs} alasan=${keputusan.alasanDasar}"
         )
         Log.d(
             "MusikPlayer",
             "AUTOMIX blend mulai sisa=${remainingMs}ms efektif=${effectiveRemainingMs}ms " +
                 "senyap=${trailingSilenceMs}ms sumber=${timingSumber} blend=${blendMs}ms"
+        )
+        fun formatTempo(value: Double?): String =
+            value?.takeIf { it.isFinite() && it >= 0.0 }?.let { "%.3f".format(java.util.Locale.US, it) } ?: "-"
+        val selisihPersen = keputusan.selisihRelatif?.let { "${formatTempo(it * 100.0)}%" } ?: "-"
+        val tingkat = AutoMixTransitionPolicy.tingkatTempo(keputusan.selisihRelatif)
+        Log.d(
+            "MusikPlayer",
+            "AUTOMIX C6 selisihTempo=$selisihPersen bpmA=${formatTempo(keputusan.aGrid?.bpm)} " +
+                "bpmB=${formatTempo(keputusan.bGrid?.bpm)} tingkat=${tingkat.label} " +
+                "durasiDasar=${keputusan.durasiDasarMs} durasiAkhir=$blendMs"
         )
 
         // Jumlah langkah dihitung dari durasi (setiap ~250 ms).
@@ -1096,19 +1105,13 @@ class MusicService : MediaSessionService() {
         val startVolume = player.volume
 
         var plan: AlignPlan? = null
-        var aGridForPlan: BeatGrid? = null
-        var bGridForPlan: BeatGrid? = null
-        var idA = ""
-        var idB = ""
+        val aGridForPlan = keputusan.aGrid
+        val bGridForPlan = keputusan.bGrid
+        val idA = player.currentMediaItem?.mediaId.orEmpty()
+        val idB = deck.currentMediaItem?.mediaId.orEmpty()
         try {
-            idA = player.currentMediaItem?.mediaId ?: ""
-            idB = deck.currentMediaItem?.mediaId ?: ""
-            val aGrid = AutoMixAnalysisSpike.getBeatProfile(idA)?.akhir
-            val bGrid = AutoMixAnalysisSpike.getBeatProfile(idB)?.awal
-            aGridForPlan = aGrid
-            bGridForPlan = bGrid
             val posA = player.currentPosition
-            val computedPlan = BeatAligner.plan(aGrid, bGrid, posA, blendMs, BEAT_ALIGN_LATENCY_COMP_MS)
+            val computedPlan = BeatAligner.plan(aGridForPlan, bGridForPlan, posA, blendMs, BEAT_ALIGN_LATENCY_COMP_MS)
             plan = computedPlan
             Log.d(
                 "MusikPlayer",
@@ -1125,6 +1128,7 @@ class MusicService : MediaSessionService() {
         }
 
         val alignPlan = plan
+        val sisaUntukLimit = if (timingSumber == "profil") effectiveRemainingMs else remainingMs
         val cukupWaktuOk = alignPlan != null && BeatAligner.cukupWaktu(
             alignPlan.geserMs, blendMs, sisaUntukLimit
         )
@@ -1601,6 +1605,29 @@ class MusicService : MediaSessionService() {
                 "AUTOMIX SPIKE-C4f jeda B jalur=$jalur pertamaMs=$pertamaMs pos200=$pos200 pos400=$pos400 pos800=$pos800 selisih800=$selisih800 playMs=$playMs eqMs=$eqMs"
             )
         }
+    }
+
+    private data class AutoMixBlendDecision(
+        val durasiDasarMs: Long,
+        val durasiAkhirMs: Long,
+        val alasanDasar: String,
+        val aGrid: BeatGrid?,
+        val bGrid: BeatGrid?,
+        val selisihRelatif: Double?
+    )
+
+    private fun decideAutoMixBlend(
+        current: ExoPlayer,
+        next: ExoPlayer,
+        pakaiProfil: Boolean,
+        sisaUntukBlendMs: Long
+    ): AutoMixBlendDecision {
+        val dasar = computeAutoMixBlend(current, next)
+        val aGrid = AutoMixAnalysisSpike.getBeatProfile(current.currentMediaItem?.mediaId.orEmpty())?.akhir
+        val bGrid = AutoMixAnalysisSpike.getBeatProfile(next.currentMediaItem?.mediaId.orEmpty())?.awal
+        val selisih = AutoMixTransitionPolicy.selisihTempoRelatif(aGrid?.bpm, bGrid?.bpm, pakaiProfil)
+        val akhir = AutoMixTransitionPolicy.durasiBlendAkhir(dasar.durationMs, selisih, sisaUntukBlendMs)
+        return AutoMixBlendDecision(dasar.durationMs, akhir, dasar.alasan, aGrid, bGrid, selisih)
     }
 
     /** Data durasi blend adaptif plus alasan untuk log. */

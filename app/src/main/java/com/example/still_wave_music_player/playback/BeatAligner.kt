@@ -25,7 +25,7 @@ object BeatAligner {
     const val INLIER_MIN = 0.75
     const val RMS_MAKS_MS = 20.0
     const val DIPAKAI_MIN = 20
-    const val TEMPO_BEDA_MAKS = 0.04
+    const val TEMPO_BEDA_MAKS = 0.05
 
     fun wrapOffset(offsetSec: Double, periodSec: Double): Double {
         if (!offsetSec.isFinite() || !periodSec.isFinite() || periodSec <= 0.0) return Double.NaN

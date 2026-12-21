@@ -108,6 +108,24 @@ class BeatAlignerTest {
     }
 
     @Test
+    fun alignsAtFourPointNinePercentTempoDifference() {
+        val a = strongGrid(periodSec = 60.0 / 100.0, firstInlierSec = 140.0, lastInlierSec = 180.0)
+        val b = strongGrid(periodSec = 60.0 / 104.9)
+        val plan = BeatAligner.plan(a, b, 172_000L, 6_000L)
+        assertTrue(plan.alasan, plan.sejajar)
+        assertEquals(4.9, plan.selisihBpmPersen, 1e-9)
+    }
+
+    @Test
+    fun rejectsFivePointOnePercentTempoDifference() {
+        val a = strongGrid(periodSec = 60.0 / 100.0, firstInlierSec = 140.0, lastInlierSec = 180.0)
+        val b = strongGrid(periodSec = 60.0 / 105.1)
+        val plan = BeatAligner.plan(a, b, 172_000L, 6_000L)
+        assertFalse(plan.sejajar)
+        assertTrue(plan.alasan, plan.alasan.startsWith("tempo beda"))
+    }
+
+    @Test
     fun failsWhenTempoDifferenceTenPercent() {
         val a = strongGrid(periodSec = 0.5, firstInlierSec = 140.0, lastInlierSec = 180.0)
         val b = strongGrid(periodSec = 0.4545, bpm = 132.0)
