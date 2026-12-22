@@ -44,6 +44,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_THEME_MODE = "mode_tema"
         private const val KEY_LIQUID_GLASS = "liquid_glass"
         private const val KEY_EQUALIZER_PRESET = "equalizer_preset"
+        private const val KEY_START_LATENCY_SAMPLES = "jeda_mulai_sampel"
 
         @Volatile
         private var instance: SettingsRepository? = null
@@ -149,5 +150,13 @@ class SettingsRepository(context: Context) {
     fun setEqualizerPreset(preset: String) {
         prefs.edit().putString(KEY_EQUALIZER_PRESET, preset).apply()
         _equalizerPreset.value = preset
+    }
+
+    fun loadStartLatencySamples(): List<Long> =
+        prefs.getString(KEY_START_LATENCY_SAMPLES, "").orEmpty()
+            .split(',').mapNotNull { it.trim().toLongOrNull() }
+
+    fun saveStartLatencySamples(samples: List<Long>) {
+        prefs.edit().putString(KEY_START_LATENCY_SAMPLES, samples.joinToString(",")).apply()
     }
 }

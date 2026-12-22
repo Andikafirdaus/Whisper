@@ -16,7 +16,8 @@ import kotlinx.coroutines.launch
  */
 class TransitionPlayerController(
     private val playerFactory: () -> ExoPlayer,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val startLatencySampler: StartLatencySampler? = null
 ) {
     private var prepareJob: Job? = null
     private var deck: ExoPlayer? = null
@@ -63,7 +64,16 @@ class TransitionPlayerController(
         prepareJob?.cancel()
         prepareJob = null
         lastPrepareError = null
+        stopStartLatencySampling()
         deck = exo
+        startLatencySampler?.let(exo::addAnalyticsListener)
+    }
+
+    fun stopStartLatencySampling() {
+        startLatencySampler?.let { sampler ->
+            sampler.batalkan()
+            deck?.removeAnalyticsListener(sampler)
+        }
     }
 
     fun prepare(
@@ -86,7 +96,9 @@ class TransitionPlayerController(
         }.also {
             it.volume = 0f
             deck = it
+            startLatencySampler?.let(it::addAnalyticsListener)
         }
+        startLatencySampler?.batalkan()
         // Pasang listener error satu kali per instance agar URL kedaluwarsa/error
         // pemutar kedua sebelum blend bisa dilaporkan (aturan 5).
         if (!deckErrorListenerAttached) {
@@ -117,6 +129,7 @@ class TransitionPlayerController(
     fun playFromZero() {
         deck?.let {
             it.volume = 0f
+            startLatencySampler?.catatPanggilanPlay()
             it.play()
         }
     }
@@ -138,6 +151,7 @@ class TransitionPlayerController(
     }
 
     fun stopAndRelease() {
+        startLatencySampler?.batalkan()
         deck?.stop()
         deck?.release()
         deck = null

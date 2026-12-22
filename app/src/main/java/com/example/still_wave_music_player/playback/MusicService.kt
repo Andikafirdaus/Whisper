@@ -3,6 +3,7 @@ package com.example.still_wave_music_player.playback
 import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Build
 import android.os.SystemClock
 import android.net.Uri
@@ -51,7 +52,7 @@ class MusicService : MediaSessionService() {
         // pengaturan crossfade pengguna.
         const val FALLBACK_FADE_MS: Long = 3_000L
         private const val BEAT_ALIGN_ENABLED: Boolean = true
-        private const val BEAT_ALIGN_LATENCY_COMP_MS: Long = 360L
+        private const val BEAT_ALIGN_LATENCY_COMP_MS: Long = JedaMulaiEstimator.DEFAULT_COMPENSATION_MS
         private const val BASS_SWAP_ENABLED: Boolean = true
         private const val SPEED_EXPERIMENT_ENABLED: Boolean = false
         private const val SPEED_EXPERIMENT_VALUE: Float = 1.05f
@@ -83,6 +84,7 @@ class MusicService : MediaSessionService() {
     private var playerPrimer: ExoPlayer? = null
     private lateinit var sessionListener: Player.Listener
     private lateinit var settingsRepository: SettingsRepository
+    private val jedaMulaiEstimator = JedaMulaiEstimator(BEAT_ALIGN_LATENCY_COMP_MS)
     private lateinit var performanceProfile: DevicePerformanceProfile
     // Mengingat kondisi dasar untuk blend dua pemutar (bukan low-RAM & RAM >= 3 GB).
     private var basicBlendOk = false
@@ -181,12 +183,13 @@ class MusicService : MediaSessionService() {
         val memoryInfo = ActivityManager.MemoryInfo().also { activityManager?.getMemoryInfo(it) }
         val totalRamGb = memoryInfo.totalMem / (1024.0 * 1024.0 * 1024.0)
         val cpuCores = Runtime.getRuntime().availableProcessors()
+
+        settingsRepository.loadStartLatencySamples().forEach { jedaMulaiEstimator.tambah(it) }
+
         Log.d(
             "MusikPlayer",
-            "profil perangkat Auto Mix=$performanceProfile " +
-                    "ram=${"%.1f".format(totalRamGb)}GB " +
-                    "core=$cpuCores " +
-                    "android=${Build.VERSION.SDK_INT}"
+            "AUTOMIX perangkat profil=$performanceProfile ramGb=${"%.1f".format(totalRamGb)} " +
+                "inti=$cpuCores sdk=${Build.VERSION.SDK_INT}"
         )
         super.onCreate()
         YouTubeStreamResolver.clearCache()
@@ -287,7 +290,12 @@ class MusicService : MediaSessionService() {
                         AudioEventLogger.attach(it, "B")
                     }
             },
-            scope = serviceScope
+            scope = serviceScope,
+            startLatencySampler = StartLatencySampler(
+                estimator = jedaMulaiEstimator,
+                audioManager = getSystemService(AUDIO_SERVICE) as? AudioManager,
+                simpan = { samples -> settingsRepository.saveStartLatencySamples(samples) }
+            )
         )
 
         // Skip silence dimatikan agar tidak mengganggu transisi Auto Mix.
@@ -1109,15 +1117,16 @@ class MusicService : MediaSessionService() {
         val bGridForPlan = keputusan.bGrid
         val idA = player.currentMediaItem?.mediaId.orEmpty()
         val idB = deck.currentMediaItem?.mediaId.orEmpty()
+        val kompensasiMulaiMs = jedaMulaiEstimator.kompensasi()
         try {
             val posA = player.currentPosition
-            val computedPlan = BeatAligner.plan(aGridForPlan, bGridForPlan, posA, blendMs, BEAT_ALIGN_LATENCY_COMP_MS)
+            val computedPlan = BeatAligner.plan(aGridForPlan, bGridForPlan, posA, blendMs, kompensasiMulaiMs)
             plan = computedPlan
             Log.d(
                 "MusikPlayer",
                 "AUTOMIX SPIKE-C4 rencana A=$idA B=$idB sejajar=${computedPlan.sejajar} alasan=${computedPlan.alasan} " +
                     "posA=$posA blend=$blendMs geser=${computedPlan.geserMs} targetA=${computedPlan.targetPosAMs} " +
-                    "panggil=${computedPlan.panggilPosAMs} komp=${computedPlan.latensiMs} " +
+                    "panggil=${computedPlan.panggilPosAMs} komp=$kompensasiMulaiMs " +
                     "ketukA=${"%.3f".format(java.util.Locale.US, computedPlan.ketukASec)} " +
                     "ketukB=${"%.3f".format(java.util.Locale.US, computedPlan.ketukBSec)} " +
                     "selisihBpm=${"%.1f".format(java.util.Locale.US, computedPlan.selisihBpmPersen)}% " +
@@ -1191,7 +1200,7 @@ class MusicService : MediaSessionService() {
             Log.d(
                 "MusikPlayer",
                 "AUTOMIX SPIKE-C4 mulai tertunda geser=${alignedPlan.geserMs} target=${alignedPlan.targetPosAMs} " +
-                    "posAaktual=$posAaktual galat=${posAaktual - alignedPlan.panggilPosAMs}ms komp=$BEAT_ALIGN_LATENCY_COMP_MS"
+                    "posAaktual=$posAaktual galat=${posAaktual - alignedPlan.panggilPosAMs}ms komp=$kompensasiMulaiMs"
             )
             val playStart = SystemClock.elapsedRealtime()
             controller.playFromZero()
@@ -1808,6 +1817,7 @@ class MusicService : MediaSessionService() {
         }
         try {
             session.setPlayer(deck)
+            controller.stopStartLatencySampling()
             activePlayer = deck
             Log.d("MusikPlayer", "AUTOMIX setPlayer ok idx=${deck.currentMediaItemIndex}")
 
