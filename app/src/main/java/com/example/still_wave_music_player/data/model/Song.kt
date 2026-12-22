@@ -1,5 +1,9 @@
 package com.example.still_wave_music_player.data.model
 
+enum class JenisLagu {
+    LAGU, VIDEO, TAK_DIKETAHUI
+}
+
 data class Song(
     val id: String,
     val title: String,
@@ -12,6 +16,7 @@ data class Song(
     val albumId: Long = 0L,
     val videoId: String? = null,
     val artistBrowseId: String? = null,
-    val albumBrowseId: String? = null
+    val albumBrowseId: String? = null,
+    val jenis: JenisLagu = JenisLagu.TAK_DIKETAHUI
 )
 

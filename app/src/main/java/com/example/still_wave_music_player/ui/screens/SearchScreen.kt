@@ -917,6 +917,17 @@ fun SearchScreen(
                         )
                     }
                 }
+                is OnlineSearchUiState.BerisiVideo -> {
+                    items(state.daftar, key = { it.id }) { video ->
+                        TrackRowItem(
+                            song = video,
+                            onClick = { onPlaySong(video, emptyList()) },
+                            onMoreClick = { onOpenAddToPlaylist(video) },
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            wideThumbnail = true
+                        )
+                    }
+                }
                 is OnlineSearchUiState.BerisiArtis -> {
                     items(state.daftar, key = { it.browseId }) { artist ->
                         ArtistRowItem(

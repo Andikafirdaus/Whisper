@@ -5,6 +5,7 @@ import com.example.still_wave_music_player.data.model.AlbumDetails
 import com.example.still_wave_music_player.data.model.AlbumSearchResult
 import com.example.still_wave_music_player.data.model.ArtistDetails
 import com.example.still_wave_music_player.data.model.ArtistSearchResult
+import com.example.still_wave_music_player.data.model.JenisLagu
 import com.example.still_wave_music_player.data.model.OnlinePlaylistDetails
 import com.example.still_wave_music_player.data.model.OnlinePlaylistSearchResult
 import com.example.still_wave_music_player.data.model.SearchAllResult
@@ -33,6 +34,7 @@ object YouTubeMusicApi {
     const val CLIENT_NAME = "WEB_REMIX"
     const val CLIENT_VERSION = "1.20250101.01.00"
     const val PARAMS_SONGS = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
+    const val PARAMS_VIDEOS = "EgWKAQIQAWoMEA4QChADEAQQCRAF"
     const val PARAMS_ARTISTS = "EgWKAQIgAWoMEA4QChADEAQQCRAF"
     const val PARAMS_ALBUMS = "EgWKAQIYAWoMEA4QChADEAQQCRAF"
     const val PARAMS_PLAYLISTS = "EgWKAQIoAWoMEA4QChADEAQQCRAF"
@@ -254,9 +256,9 @@ object YouTubeMusicApi {
         }
 
         try {
-            var songs = parseSongsFromResponse(executeSearchRequest(trimmedQuery, PARAMS_SONGS))
+            var songs = parseSongSearch(executeSearchRequest(trimmedQuery, PARAMS_SONGS))
             if (songs.isEmpty()) {
-                songs = parseSongsFromResponse(executeSearchRequest(trimmedQuery, null))
+                songs = parseSongSearch(executeSearchRequest(trimmedQuery, null))
             }
             Result.success(songs)
         } catch (e: UnknownHostException) {
@@ -271,6 +273,20 @@ object YouTubeMusicApi {
         } catch (e: Exception) {
             Log.e(TAG, "Pencarian YouTube Music gagal: ${e.message}")
             Result.failure(Exception("Gagal memuat hasil"))
+        }
+    }
+
+    /** Mencari video, termasuk rekaman konser, dengan filter Video YouTube Music. */
+    suspend fun cariVideo(kueri: String): Result<List<Song>> = withContext(Dispatchers.IO) {
+        val query = kueri.trim()
+        if (query.isEmpty()) return@withContext Result.success(emptyList())
+        try {
+            Result.success(parseSongSearch(executeSearchRequest(query, PARAMS_VIDEOS), video = true))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Pencarian video YouTube Music gagal: ${e.message}")
+            Result.failure(e)
         }
     }
 
@@ -984,7 +1000,7 @@ object YouTubeMusicApi {
         val videoId = item.optJSONObject("playlistItemData")?.optString("videoId")?.takeIf { it.isNotBlank() }
             ?: findWatchEndpointVideoId(item)
             ?: return null
-        val song = parseSongItem(item, videoId) ?: return null
+        val song = parseSongItem(item, videoId)?.takeUnless { it.jenis == JenisLagu.VIDEO } ?: return null
         return song.copy(artistBrowseId = song.artistBrowseId ?: artistBrowseId)
     }
 
@@ -1163,134 +1179,21 @@ object YouTubeMusicApi {
     /**
      * Mengurai string JSON secara defensif mencari musicResponsiveListItemRenderer.
      */
-    private fun parseSongsFromResponse(jsonStr: String): List<Song> {
-        val rootJson = try {
+    internal fun parseSongSearch(jsonStr: String, video: Boolean = false): List<Song> {
+        val root = try {
             JSONObject(jsonStr)
         } catch (e: Exception) {
             Log.e(TAG, "Gagal mengurai respons JSON: ${e.message}")
             return emptyList()
         }
-
         val renderers = mutableListOf<JSONObject>()
-        findItemRenderers(rootJson, renderers)
-
-        val results = mutableListOf<Song>()
-        val seenVideoIds = mutableSetOf<String>()
-
-        for (item in renderers) {
-            if (results.size >= 25) break
-
+        findItemRenderers(root, renderers)
+        return renderers.asSequence().mapNotNull { item ->
             val videoId = item.optJSONObject("playlistItemData")?.optString("videoId")?.takeIf { it.isNotBlank() }
-                ?: findWatchEndpointVideoId(item)
-
-            if (videoId.isNullOrBlank() || !seenVideoIds.add(videoId)) {
-                continue
-            }
-
-            val flexColumns = item.optJSONArray("flexColumns")
-            val col0 = flexColumns?.optJSONObject(0)
-            val text0 = col0?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text")
-            val runs0 = text0?.optJSONArray("runs")
-            val title = runs0?.optJSONObject(0)?.optString("text")?.trim().takeUnless { it.isNullOrBlank() }
-                ?: "Tanpa Judul"
-
-            val col1 = flexColumns?.optJSONObject(1)
-            val text1 = col1?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text")
-            val runs1 = text1?.optJSONArray("runs")
-
-            var artistBrowseId: String? = null
-            var albumBrowseId: String? = null
-            val segments = mutableListOf<String>()
-            val currentSeg = StringBuilder()
-            if (runs1 != null) {
-                for (i in 0 until runs1.length()) {
-                    val runObj = runs1.optJSONObject(i) ?: continue
-                    val runText = runObj.optString("text") ?: ""
-                    val bId = runObj.optJSONObject("navigationEndpoint")
-                        ?.optJSONObject("browseEndpoint")
-                        ?.optString("browseId")
-
-                    if (!bId.isNullOrBlank()) {
-                        if (bId.startsWith("UC") && artistBrowseId == null) {
-                            artistBrowseId = bId
-                        } else if (bId.startsWith("MPRE") && albumBrowseId == null) {
-                            albumBrowseId = bId
-                        }
-                    }
-
-                    if (runText.contains("•")) {
-                        val seg = currentSeg.toString().trim()
-                        if (seg.isNotEmpty()) {
-                            segments.add(seg)
-                        }
-                        currentSeg.clear()
-                    } else {
-                        currentSeg.append(runText)
-                    }
-                }
-                val lastSeg = currentSeg.toString().trim()
-                if (lastSeg.isNotEmpty()) {
-                    segments.add(lastSeg)
-                }
-            }
-
-            val typeMarkers = setOf("lagu", "video", "song", "track")
-            val nonTypeSegments = segments.filter { seg ->
-                seg.lowercase(Locale.ROOT) !in typeMarkers
-            }
-
-            var durationMs = 0L
-            val infoSegments = nonTypeSegments.toMutableList()
-            if (infoSegments.isNotEmpty()) {
-                val last = infoSegments.last()
-                val cleanLast = last.replace('.', ':')
-                if (cleanLast.matches(Regex("""^(\d{1,2}:)?\d{1,2}:\d{2}$"""))) {
-                    durationMs = parseDurationMs(cleanLast)
-                    infoSegments.removeAt(infoSegments.size - 1)
-                }
-            }
-
-            val (artist, album) = when (infoSegments.size) {
-                0 -> "Artis tidak diketahui" to ""
-                1 -> infoSegments[0] to ""
-                else -> {
-                    val albumName = infoSegments.last()
-                    val artistName = infoSegments.subList(0, infoSegments.size - 1).joinToString(", ")
-                    artistName to albumName
-                }
-            }
-
-            val thumbnailObj = item.optJSONObject("thumbnail")
-                ?.optJSONObject("musicThumbnailRenderer")
-                ?.optJSONObject("thumbnail")
-            val thumbnails = thumbnailObj?.optJSONArray("thumbnails")
-            var imageUrl: String? = null
-            if (thumbnails != null && thumbnails.length() > 0) {
-                val lastThumb = thumbnails.optJSONObject(thumbnails.length() - 1)
-                imageUrl = lastThumb?.optString("url")
-            }
-
-            val finalThumbnailUrl = upgradeThumbnailUrl(imageUrl)
-
-            results.add(
-                Song(
-                    id = "yt_$videoId",
-                    title = title,
-                    artist = if (artist.isBlank()) "Artis tidak diketahui" else artist,
-                    album = album,
-                    durationMs = durationMs,
-                    thumbnailUrl = finalThumbnailUrl,
-                    contentUri = null,
-                    dateAdded = 0L,
-                    albumId = 0L,
-                    videoId = videoId,
-                    artistBrowseId = artistBrowseId,
-                    albumBrowseId = albumBrowseId
-                )
-            )
-        }
-
-        return results
+                ?: findWatchEndpointVideoId(item) ?: return@mapNotNull null
+            parseSongItem(item, videoId)
+        }.filter { (it.jenis == JenisLagu.VIDEO) == video }
+            .distinctBy { it.videoId }.take(25).toList()
     }
 
     /**
@@ -1390,6 +1293,8 @@ object YouTubeMusicApi {
                 }
             }
 
+            val jenis = klasifikasiJenis(null, item, videoId, segments)
+            if (jenis == JenisLagu.VIDEO) continue
             val typeMarkers = setOf("lagu", "video", "song", "track")
             val nonTypeSegments = segments.filter { seg ->
                 seg.lowercase(Locale.ROOT) !in typeMarkers
@@ -1433,7 +1338,8 @@ object YouTubeMusicApi {
                     albumId = 0L,
                     videoId = videoId,
                     artistBrowseId = artistBrowseId,
-                    albumBrowseId = albumBrowseId
+                    albumBrowseId = albumBrowseId,
+                    jenis = jenis
                 )
             )
         }
@@ -2146,6 +2052,7 @@ object YouTubeMusicApi {
                     dateAdded = 0L,
                     albumId = 0L,
                     videoId = videoId,
+                    jenis = klasifikasiJenis(null, item, videoId, emptyList()),
                     artistBrowseId = finalArtistBrowseId,
                     albumBrowseId = browseId
                 )
@@ -2369,6 +2276,7 @@ object YouTubeMusicApi {
                     dateAdded = 0L,
                     albumId = 0L,
                     videoId = videoId,
+                    jenis = klasifikasiJenis(null, item, videoId, emptyList()),
                     artistBrowseId = trackArtistBrowseId,
                     albumBrowseId = null
                 )
@@ -2491,6 +2399,11 @@ object YouTubeMusicApi {
                 songThumb = upgradeThumbnailUrl(lastThumb?.optString("url"))
             }
 
+            val labels = extractRunsText(flexCols.optJSONObject(1)
+                ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text"))
+                .split('\u2022').map { it.trim() }
+            val jenis = klasifikasiJenis(null, item, videoId, labels)
+            if (jenis == JenisLagu.VIDEO) continue
             topSongs.add(
                 Song(
                     id = "yt_$videoId",
@@ -2504,7 +2417,8 @@ object YouTubeMusicApi {
                     albumId = 0L,
                     videoId = videoId,
                     artistBrowseId = browseId,
-                    albumBrowseId = albumBrowseId
+                    albumBrowseId = albumBrowseId,
+                    jenis = jenis
                 )
             )
         }
@@ -2794,7 +2708,7 @@ object YouTubeMusicApi {
     /**
      * Mengurai respons JSON YouTubei pencarian "Semua" secara defensif.
      */
-    private fun parseSearchAllFromResponse(jsonStr: String, query: String = ""): SearchAllResult {
+    internal fun parseSearchAllFromResponse(jsonStr: String, query: String = ""): SearchAllResult {
         val rootJson = try {
             JSONObject(jsonStr)
         } catch (e: Exception) {
@@ -2805,7 +2719,7 @@ object YouTubeMusicApi {
         val cardRenderer = findFirstObjectNamed(rootJson, setOf("musicCardShelfRenderer"))
         var topResult: TopResult? = null
         if (cardRenderer != null) {
-            topResult = parseTopResultFromCard(cardRenderer)
+            topResult = parseTopResultFromCard(cardRenderer)?.takeUnless { it.song?.jenis == JenisLagu.VIDEO }
         }
 
         val songs = mutableListOf<Song>()
@@ -2825,7 +2739,7 @@ object YouTubeMusicApi {
             }
         }
 
-        val cardContentsArray = cardRenderer?.optJSONArray("contents")
+        val cardContentsArray = cardRenderer?.takeIf { topResult != null }?.optJSONArray("contents")
         val cardRenderers = mutableSetOf<JSONObject>()
         if (cardContentsArray != null) {
             for (i in 0 until cardContentsArray.length()) {
@@ -2846,7 +2760,7 @@ object YouTubeMusicApi {
             if (!videoId.isNullOrBlank()) {
                 if (seenVideoIds.add(videoId)) {
                     val s = parseSongItem(item, videoId)
-                    if (s != null) songs.add(s)
+                    if (s?.jenis == JenisLagu.LAGU) songs.add(s)
                 }
                 continue
             }
@@ -2920,7 +2834,7 @@ object YouTubeMusicApi {
             if (normalizedQuery == normalizedArtist) {
                 if (topResult?.type != TopResultType.ARTIS) {
                     val originalSong = topResult?.song
-                    if (originalSong != null && !originalSong.videoId.isNullOrBlank()) {
+                    if (originalSong?.jenis == JenisLagu.LAGU && !originalSong.videoId.isNullOrBlank()) {
                         if (songs.none { it.videoId == originalSong.videoId || it.id == originalSong.id }) {
                             songs.add(0, originalSong)
                         }
@@ -3115,7 +3029,7 @@ object YouTubeMusicApi {
                             ?: findWatchEndpointVideoId(item)
                         if (!vId.isNullOrBlank()) {
                             val song = parseSongItem(item, vId, defaultArtist = title)
-                            if (song != null) {
+                            if (song != null && song.jenis != JenisLagu.VIDEO) {
                                 popularSongs.add(song)
                                 if (popularSongs.size >= 4) break
                             }
@@ -3222,7 +3136,8 @@ object YouTubeMusicApi {
                         album = albumName,
                         durationMs = durationMs,
                         thumbnailUrl = finalThumbnailUrl,
-                        videoId = effectiveVideoId
+                        videoId = effectiveVideoId,
+                        jenis = klasifikasiJenis(cardWatchEndpoint, card, effectiveVideoId, listOf(firstMarker), skipContents = true)
                     )
                 } else null
 
@@ -3262,6 +3177,38 @@ object YouTubeMusicApi {
             }
         }
         return browseId to pageType
+    }
+
+    private fun klasifikasiJenis(
+        endpoint: JSONObject?,
+        item: JSONObject,
+        videoId: String,
+        labels: List<String>,
+        skipContents: Boolean = false
+    ): JenisLagu {
+        fun jenis(watch: JSONObject?): JenisLagu? {
+            if (watch == null || watch.optString("videoId") != videoId) return null
+            return when (watch.optJSONObject("watchEndpointMusicSupportedConfigs")
+                ?.optJSONObject("watchEndpointMusicConfig")?.optString("musicVideoType")) {
+                "MUSIC_VIDEO_TYPE_ATV" -> JenisLagu.LAGU
+                "MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_UGC",
+                "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC" -> JenisLagu.VIDEO
+                null, "" -> null
+                else -> JenisLagu.TAK_DIKETAHUI
+            }
+        }
+        fun cari(node: Any?): JenisLagu? = when (node) {
+            is JSONObject -> jenis(node.optJSONObject("watchEndpoint")) ?: node.keys().asSequence()
+                .filterNot { skipContents && node === item && it == "contents" }
+                .firstNotNullOfOrNull { cari(node.opt(it)) }
+            is JSONArray -> (0 until node.length()).firstNotNullOfOrNull { cari(node.opt(it)) }
+            else -> null
+        }
+        return jenis(endpoint) ?: cari(item) ?: when (labels.firstOrNull()?.lowercase(Locale.ROOT)) {
+            "video" -> JenisLagu.VIDEO
+            "lagu", "song", "track" -> JenisLagu.LAGU
+            else -> JenisLagu.TAK_DIKETAHUI
+        }
     }
 
     private fun parseSongItem(item: JSONObject, videoId: String, defaultArtist: String? = null): Song? {
@@ -3342,19 +3289,22 @@ object YouTubeMusicApi {
             imageUrl = lastThumb?.optString("url")
         }
 
+        val jenis = klasifikasiJenis(null, item, videoId, segments)
         return Song(
             id = "yt_$videoId",
             title = title,
             artist = if (artist.isBlank()) "Artis tidak diketahui" else artist,
             album = album,
             durationMs = durationMs,
-            thumbnailUrl = upgradeThumbnailUrl(imageUrl),
+            thumbnailUrl = if (jenis == JenisLagu.VIDEO) imageUrl?.let { if (it.startsWith("//")) "https:$it" else it }
+                else upgradeThumbnailUrl(imageUrl),
             contentUri = null,
             dateAdded = 0L,
             albumId = 0L,
             videoId = videoId,
             artistBrowseId = artistBrowseId,
-            albumBrowseId = albumBrowseId
+            albumBrowseId = albumBrowseId,
+            jenis = jenis
         )
     }
 

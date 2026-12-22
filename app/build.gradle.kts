@@ -106,6 +106,8 @@ dependencies {
     implementation(libs.onnxruntime.android)
 
     testImplementation(libs.junit)
+    // Implementasi org.json untuk menjalankan parser Android pada JVM unit test.
+    testImplementation("org.json:json:20250107")
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

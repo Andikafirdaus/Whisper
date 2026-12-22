@@ -975,7 +975,8 @@ fun TrackRowItem(
     song: Song,
     onClick: () -> Unit = {},
     onMoreClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    wideThumbnail: Boolean = false
 ) {
     Row(
         modifier = modifier
@@ -987,7 +988,7 @@ fun TrackRowItem(
     ) {
         AlbumArt(
             song = song,
-            modifier = Modifier.size(52.dp),
+            modifier = if (wideThumbnail) Modifier.size(width = 96.dp, height = 54.dp) else Modifier.size(52.dp),
             shape = RoundedCornerShape(12.dp),
             sizeDp = 52.dp
         )

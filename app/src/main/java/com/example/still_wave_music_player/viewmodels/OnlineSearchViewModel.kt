@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 enum class OnlineSearchCategory(val label: String) {
     SEMUA("Semua"),
     LAGU("Lagu"),
+    VIDEO("Video"),
     ARTIS("Artis"),
     ALBUM("Album")
 }
@@ -34,6 +35,7 @@ sealed interface OnlineSearchUiState {
     data object Memuat : OnlineSearchUiState
     data class BerisiSemua(val hasil: SearchAllResult) : OnlineSearchUiState
     data class Berisi(val daftar: List<Song>) : OnlineSearchUiState
+    data class BerisiVideo(val daftar: List<Song>) : OnlineSearchUiState
     data class BerisiArtis(val daftar: List<ArtistSearchResult>) : OnlineSearchUiState
     data class BerisiAlbum(val daftar: List<AlbumSearchResult>) : OnlineSearchUiState
     data object TidakAda : OnlineSearchUiState
@@ -214,6 +216,12 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
                             error.message ?: "Gagal memuat lagu"
                         )
                     }
+                )
+            }
+            OnlineSearchCategory.VIDEO -> {
+                _uiState.value = YouTubeMusicApi.cariVideo(kueri).fold(
+                    onSuccess = { if (it.isEmpty()) OnlineSearchUiState.TidakAda else OnlineSearchUiState.BerisiVideo(it) },
+                    onFailure = { OnlineSearchUiState.Galat(it.message ?: "Gagal memuat video") }
                 )
             }
             OnlineSearchCategory.ARTIS -> {
