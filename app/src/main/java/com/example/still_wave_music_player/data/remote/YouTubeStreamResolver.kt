@@ -3,6 +3,7 @@ package com.example.still_wave_music_player.data.remote
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.example.still_wave_music_player.data.repository.VersiLaguPeta
 import com.example.still_wave_music_player.youtube.DownloaderImpl
 import com.example.still_wave_music_player.youtube.NewPipePoTokenProvider
 import org.schabi.newpipe.extractor.NewPipe
@@ -37,6 +38,10 @@ object YouTubeStreamResolver {
     private var isInitialized = false
     private val initLock = Any()
 
+    private val versiLaguPeta by lazy { VersiLaguPeta.getInstance(getAppContext()) }
+
+    private fun idCache(videoId: String): String = versiLaguPeta.idEfektif(videoId)
+
     private fun getAppContext(): Context {
         return try {
             val activityThread = Class.forName("android.app.ActivityThread")
@@ -66,7 +71,9 @@ object YouTubeStreamResolver {
      * Menambahkan log age (umur cache) dan remaining (sisa waktu valid)
      * untuk memudahkan deteksi cache stale saat debugging.
      */
-    fun getCached(videoId: String): ResolvedStream? {
+    fun getCached(videoId: String): ResolvedStream? = getCachedByKey(idCache(videoId))
+
+    private fun getCachedByKey(videoId: String): ResolvedStream? {
         val cached = cache[videoId] ?: return null
         val now = System.currentTimeMillis()
 
@@ -96,8 +103,12 @@ object YouTubeStreamResolver {
      * Menghapus cache stream untuk videoId tertentu (misalnya saat terjadi HTTP 403/410).
      */
     fun invalidate(videoId: String, failedClient: String? = null) {
-        cache.remove(videoId)
-        Log.d(TAG, "Cache di-invalidate untuk videoId=$videoId (failedClient=$failedClient)")
+        val key = idCache(videoId)
+        // Hapus baik key efektif maupun key asal (bila sudah dipetakan) untuk
+        // memastikan cache klip lama dan cache versi lagu keduanya bersih.
+        cache.remove(key)
+        if (key != videoId) cache.remove(videoId)
+        Log.d(TAG, "Cache di-invalidate untuk videoId=$videoId (key=$key, failedClient=$failedClient)")
     }
 
     /**
@@ -113,16 +124,17 @@ object YouTubeStreamResolver {
      * Menggunakan NewPipeExtractor + BotGuard PoToken dan menerapkan fail-fast.
      */
     @Throws(IOException::class)
-    fun resolve(videoId: String): ResolvedStream {
-        getCached(videoId)?.let { cached ->
-            Log.d(TAG, "resolve cache hit videoId=$videoId client=${cached.clientName} itag=${cached.itag}")
+    fun resolve(videoId: String, pakaiAsli: Boolean = false): ResolvedStream {
+        val key = if (pakaiAsli) videoId else idCache(videoId)
+        getCachedByKey(key)?.let { cached ->
+            Log.d(TAG, "resolve cache hit videoId=$videoId key=$key client=${cached.clientName} itag=${cached.itag}")
             return cached
         }
 
-        Log.d(TAG, "resolve mulai videoId=$videoId menggunakan NewPipeExtractor + PoToken")
+        Log.d(TAG, "resolve mulai videoId=$videoId key=$key menggunakan NewPipeExtractor + PoToken")
         ensureInitialized()
 
-        val watchUrl = "https://www.youtube.com/watch?v=$videoId"
+        val watchUrl = "https://www.youtube.com/watch?v=$key"
         val streamInfo = try {
             StreamInfo.getInfo(ServiceList.YouTube, watchUrl)
         } catch (e: Exception) {
@@ -178,7 +190,7 @@ object YouTubeStreamResolver {
             clientName = "NEWPIPE_POTOKEN"
         )
 
-        cache[videoId] = resolved
+        cache[key] = resolved
         val validForSec = (expiresAtMs - System.currentTimeMillis()) / 1000
         Log.i(
             TAG,

@@ -16,15 +16,22 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.example.still_wave_music_player.data.local.AppDatabase
+import com.example.still_wave_music_player.data.local.getSongKey
+import com.example.still_wave_music_player.data.model.JenisLagu
 import com.example.still_wave_music_player.data.model.LyricsUiState
 import com.example.still_wave_music_player.data.model.Song
 import com.example.still_wave_music_player.data.remote.YouTubeMusicApi
+import com.example.still_wave_music_player.data.remote.YouTubeStreamResolver
 import com.example.still_wave_music_player.data.repository.AutoMixMode
 import com.example.still_wave_music_player.data.repository.FavoritesRepository
 import com.example.still_wave_music_player.data.repository.HistoryRepository
+import com.example.still_wave_music_player.data.repository.KandidatVersiLagu
 import com.example.still_wave_music_player.data.repository.LyricsRepository
+import com.example.still_wave_music_player.data.repository.PencocokVersiLagu
 import com.example.still_wave_music_player.data.repository.SettingsRepository
 import com.example.still_wave_music_player.data.repository.ThemeMode
+import com.example.still_wave_music_player.data.repository.VersiLaguPeta
+import com.example.still_wave_music_player.playback.AutoMixAnalysisSpike
 import com.example.still_wave_music_player.playback.MusicService
 import com.example.still_wave_music_player.playback.SleepTimerManager // TAMBAHAN IMPORT
 import com.example.still_wave_music_player.playback.SleepTimerState // TAMBAHAN IMPORT
@@ -41,7 +48,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Collections
 
 /**
@@ -182,20 +194,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var positionTrackerJob: Job? = null
     private var lastFailedMediaIdToast: String? = null
 
-    private fun loadLyricsForSong(song: Song?) {
+    private fun pakaiIdAsli(item: MediaItem?): Boolean =
+        item?.requestMetadata?.mediaUri?.takeIf { it.scheme == "ytm" && it.isHierarchical }
+            ?.getQueryParameter("asli") == "1"
+
+    private fun loadLyricsForSong(song: Song?, pakaiAsli: Boolean = false) {
         if (song == null) {
             _lyricsState.value = LyricsUiState.NotFound
             lastLyricsSongId = null
             return
         }
-        val songKey = song.videoId?.takeIf { it.isNotBlank() } ?: song.id
+        val songKey = lyricsRepository.kunciVersi(song, pakaiAsli)
         if (songKey == lastLyricsSongId) return
         lastLyricsSongId = songKey
 
         lyricsJob?.cancel()
         _lyricsState.value = LyricsUiState.Loading
         lyricsJob = viewModelScope.launch {
-            val state = lyricsRepository.getLyrics(song)
+            val state = lyricsRepository.getLyrics(song, pakaiAsli)
             _lyricsState.value = state
         }
     }
@@ -226,7 +242,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             matchedSong?.videoId?.let { playedVideoIds.add(it) }
-            loadLyricsForSong(matchedSong)
+            loadLyricsForSong(matchedSong, pakaiIdAsli(mediaItem))
 
             // Reset pelacak riwayat untuk lagu baru saat transisi
             historyTrackSongId = null
@@ -370,7 +386,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             else -> RepeatMode.OFF
         }
 
-        loadLyricsForSong(matchedSong)
+        loadLyricsForSong(matchedSong, pakaiIdAsli(currentItem))
 
         _uiState.update {
             it.copy(
@@ -456,6 +472,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         radioJob?.cancel()
         radioJob = null
         isFetchingRadio = false
+        versiLaguJob?.cancel()
 
         val sourceList = if (daftar.isNotEmpty()) daftar else listOf(song)
         val playableSongs = sourceList.filter { !it.contentUri.isNullOrEmpty() || !it.videoId.isNullOrEmpty() }
@@ -464,7 +481,69 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
+        val initialIndex = playableSongs.indexOfFirst {
+            (!song.videoId.isNullOrBlank() && it.videoId == song.videoId) || it.id == song.id
+        }.coerceAtLeast(0)
+        val target = playableSongs[initialIndex]
         val isSingleOnline = (daftar.isEmpty() || daftar.size == 1) && !song.videoId.isNullOrBlank()
+
+        versiLaguJob = viewModelScope.launch {
+            // Timeout hanya membatalkan await, bukan pencarian yang sedang berjalan.
+            val pencarian = if (idPerluDipetakan(target) != null) async { petakanVersiLagu(target) } else null
+            val pakaiAsli = pencarian != null && withTimeoutOrNull(2_500L) { pencarian.await() } == null
+            if (currentGen != queueGeneration) return@launch
+            mulaiPutar(song, playableSongs, initialIndex, source, isSingleOnline, currentGen, pakaiAsli)
+            pencarian?.await()
+            playableSongs.asSequence().drop(initialIndex + 1).take(20).forEach { petakanVersiLagu(it) }
+        }
+    }
+
+    private val versiLaguPeta = VersiLaguPeta.getInstance(application)
+    private val kunciPemetaan = Mutex()
+    private var versiLaguJob: Job? = null
+
+    private fun idPerluDipetakan(song: Song): String? = song.videoId?.takeIf {
+        it.isNotBlank() && song.contentUri.isNullOrEmpty() && song.jenis != JenisLagu.LAGU &&
+            !ListenTogetherManager.isConnected() && versiLaguPeta.status(it) == null
+    }
+
+    private suspend fun petakanVersiLagu(song: Song) = kunciPemetaan.withLock {
+        val idLama = idPerluDipetakan(song) ?: return@withLock
+        val judul = PencocokVersiLagu.judulBersih(song.title)
+        if (judul.isBlank()) return@withLock
+        val hasil = YouTubeMusicApi.cariLagu("$judul ${song.artist}").getOrNull() ?: return@withLock
+        if (ListenTogetherManager.isConnected()) return@withLock
+        val kandidat = hasil.mapNotNull { item ->
+            val id = item.videoId ?: return@mapNotNull null
+            if (item.jenis != JenisLagu.LAGU || item.durationMs <= 0L) return@mapNotNull null
+            KandidatVersiLagu(id, item.title, item.artist, item.durationMs)
+        }
+        val terbaik = PencocokVersiLagu.pilih(song.title, song.artist, song.durationMs, kandidat)
+        withContext(Dispatchers.IO) {
+            if (terbaik != null && terbaik.videoId != idLama) {
+                try {
+                    db.lyricsCacheDao().deleteByKey(song.getSongKey())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("MusikPlayer", "Gagal menghapus lyrics_cache untuk $idLama", e)
+                }
+                AutoMixAnalysisSpike.hapusProfil(getApplication(), idLama)
+                YouTubeStreamResolver.invalidate(idLama)
+            }
+            versiLaguPeta.simpanHasil(idLama, terbaik)
+        }
+    }
+
+    private fun mulaiPutar(
+        song: Song,
+        playableSongs: List<Song>,
+        initialIndex: Int,
+        source: QueueSource?,
+        isSingleOnline: Boolean,
+        currentGen: Long,
+        pakaiAsli: Boolean
+    ) {
         queueSource = source ?: if (isSingleOnline) QueueSource.SINGLE_ONLINE else QueueSource.COLLECTION
         val isRadio = queueSource == QueueSource.SINGLE_ONLINE || queueSource == QueueSource.RADIO
         song.videoId?.let { playedVideoIds.add(it) }
@@ -473,16 +552,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         historyTrackSongId = null
         historyRecordedForCurrent = false
 
-        val initialIndex = playableSongs.indexOfFirst {
-            (!song.videoId.isNullOrBlank() && it.videoId == song.videoId) || it.id == song.id
-        }.let { if (it == -1) 0 else it }
-
         Log.d("MusikPlayer", "putar() videoId=${song.videoId ?: song.id} idx=$initialIndex gen=$currentGen sumber=${queueSource.name}")
 
-        val mediaItems = playableSongs.map { createMediaItem(it) }
+        val mediaItems = playableSongs.mapIndexed { index, item ->
+            createMediaItem(item, pakaiAsli && index == initialIndex)
+        }
+
 
         val targetSong = playableSongs[initialIndex]
-        loadLyricsForSong(targetSong)
+        loadLyricsForSong(targetSong, pakaiAsli)
 
         _uiState.update {
             it.copy(
@@ -496,6 +574,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         withController { controller ->
+            if (currentGen != queueGeneration) return@withController
             val currentMediaId = controller.currentMediaItem?.mediaId
             val currentSong = _uiState.value.currentSong
             val isSameSong = when {
@@ -509,7 +588,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val sameCount = controller.mediaItemCount == mediaItems.size
             val sameIndex = controller.currentMediaItemIndex == initialIndex
 
-            if (isSameSong && sameCount && sameIndex) {
+            val sameUri = controller.currentMediaItem?.requestMetadata?.mediaUri == mediaItems[initialIndex].requestMetadata.mediaUri
+            if (isSameSong && sameCount && sameIndex && sameUri) {
                 if (!controller.isPlaying) {
                     controller.play()
                 }
@@ -525,9 +605,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun createMediaItem(s: Song): MediaItem {
+    private fun createMediaItem(s: Song, pakaiAsli: Boolean = false): MediaItem {
         return if (!s.videoId.isNullOrEmpty() && s.contentUri.isNullOrEmpty()) {
-            createOnlineMediaItem(s)
+            val item = createOnlineMediaItem(s)
+            if (!pakaiAsli) item else {
+                val uri = Uri.parse("ytm://${s.videoId}?asli=1")
+                item.buildUpon().setUri(uri)
+                    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+                    .build()
+            }
         } else {
             val localUri = Uri.parse(s.contentUri ?: "")
             MediaItem.Builder()
@@ -611,11 +697,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         withController { controller ->
             if (index < controller.mediaItemCount) {
+                val pakaiAsli = pakaiIdAsli(controller.getMediaItemAt(index))
                 controller.seekToDefaultPosition(index)
                 controller.play()
+                loadLyricsForSong(targetSong, pakaiAsli)
             }
         }
-        loadLyricsForSong(targetSong)
     }
 
     /**

@@ -75,9 +75,18 @@ class LyricsRepository(private val context: Context) {
 
     /**
      * Mengambil lirik untuk lagu yang diberikan.
+     *
+     * @param pakaiAsli bila true, durasi dan cache key memakai id versi klip
+     *   asli (AV-2b: dipaksa memakai id asli saat versi lagu belum dipetakan).
      */
-    suspend fun getLyrics(song: Song): LyricsUiState = withContext(Dispatchers.IO) {
-        val key = getCacheKey(song)
+    suspend fun getLyrics(song: Song, pakaiAsli: Boolean = false): LyricsUiState = withContext(Dispatchers.IO) {
+        val versiPeta = VersiLaguPeta.getInstance(context)
+        val durasiEfektif = if (pakaiAsli) song.durationMs
+            else versiPeta.durasiEfektifMs(
+                song.videoId?.takeIf { it.isNotBlank() } ?: song.id,
+                song.durationMs
+            )
+        val key = kunciVersi(song, pakaiAsli)
         val now = System.currentTimeMillis()
 
         // 1. Cache memori (hanya hasil permanen)
@@ -103,16 +112,16 @@ class LyricsRepository(private val context: Context) {
         // 4. Sumber tersinkron dicari paralel; sumber yang lebih dipercaya dipilih berurutan.
         val newSources = coroutineScope {
             listOf(
-                async { withTimeoutOrNull(7_000L) { BetterLyricsApi.fetch(song.title, song.artist, song.album, song.durationMs).getOrNull() } },
-                async { withTimeoutOrNull(7_000L) { LrcRedApi.fetch(song.title, song.artist, song.durationMs).getOrNull() } },
-                async { withTimeoutOrNull(7_000L) { LrclibApi.fetchLyrics(song.title, song.artist, song.album, song.durationMs).getOrNull()?.let { parseLrcWithBackground(it.syncedLyrics) } } },
-                async { withTimeoutOrNull(7_000L) { NeteaseApi.fetchLyrics(song.title, song.artist, song.durationMs).getOrNull()?.let { parseLrcWithBackground(it.syncedLyrics) } } },
-                async { withTimeoutOrNull(7_000L) { KuGouApi.fetch(song.title, song.artist, song.durationMs).getOrNull() } }
+                async { withTimeoutOrNull(7_000L) { BetterLyricsApi.fetch(song.title, song.artist, song.album, durasiEfektif).getOrNull() } },
+                async { withTimeoutOrNull(7_000L) { LrcRedApi.fetch(song.title, song.artist, durasiEfektif).getOrNull() } },
+                async { withTimeoutOrNull(7_000L) { LrclibApi.fetchLyrics(song.title, song.artist, song.album, durasiEfektif).getOrNull()?.let { parseLrcWithBackground(it.syncedLyrics) } } },
+                async { withTimeoutOrNull(7_000L) { NeteaseApi.fetchLyrics(song.title, song.artist, durasiEfektif).getOrNull()?.let { parseLrcWithBackground(it.syncedLyrics) } } },
+                async { withTimeoutOrNull(7_000L) { KuGouApi.fetch(song.title, song.artist, durasiEfektif).getOrNull() } }
             ).awaitAll()
         }
         val acceptedNew = newSources.firstNotNullOfOrNull { lines ->
             @Suppress("UNCHECKED_CAST")
-            lines?.takeIf { it.isAcceptableFor(song.durationMs) }
+            lines?.takeIf { it.isAcceptableFor(durasiEfektif) }
         }
         if (acceptedNew != null) {
             val source = when (newSources.indexOfFirst { it === acceptedNew }) {
@@ -132,7 +141,7 @@ class LyricsRepository(private val context: Context) {
             title = song.title,
             artist = song.artist,
             album = song.album,
-            durationMs = song.durationMs
+            durationMs = durasiEfektif
         )
         val lrclibResponse = lrclib.getOrNull()
         val lrclibFailed = lrclib.isFailure
@@ -157,7 +166,7 @@ class LyricsRepository(private val context: Context) {
         val netease = NeteaseApi.fetchLyrics(
             title = song.title,
             artist = song.artist,
-            durationMs = song.durationMs
+            durationMs = durasiEfektif
         )
         val neteaseFailed = netease.isFailure
         val neteaseLrc = netease.getOrNull()?.syncedLyrics
@@ -237,9 +246,12 @@ class LyricsRepository(private val context: Context) {
         return true
     }
 
-    private fun getCacheKey(song: Song): String {
+    internal fun kunciVersi(song: Song, pakaiAsli: Boolean): String {
         val rawKey = song.videoId?.takeIf { it.isNotBlank() } ?: song.id
-        return rawKey.replace(Regex("""[^a-zA-Z0-9_\-]"""), "_")
+        val idEfektif = if (pakaiAsli || song.videoId.isNullOrBlank()) rawKey
+            else VersiLaguPeta.getInstance(context).idEfektif(rawKey)
+        val versiKey = if (idEfektif == rawKey) rawKey else "versi_${rawKey}_$idEfektif"
+        return versiKey.replace(Regex("""[^a-zA-Z0-9_\-]"""), "_")
     }
 
     private fun readFromDisk(key: String): CachedLyrics? {

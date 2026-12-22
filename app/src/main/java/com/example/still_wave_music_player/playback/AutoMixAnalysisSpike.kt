@@ -296,6 +296,15 @@ object AutoMixAnalysisSpike {
 
     internal fun analysisFailed(videoId: String): Boolean = videoId in failedAnalysisIds
 
+    internal fun hapusProfil(context: Context, videoId: String) = synchronized(this) {
+        profiles.remove(videoId)
+        profileSummaries.remove(videoId)
+        failedAnalysisIds.remove(videoId)
+        runCatching { File(context.filesDir, "automix_analysis/$videoId.json").delete() }
+            .onFailure { Log.w(TAG, "Gagal menghapus profil Auto Mix $videoId", it) }
+        Unit
+    }
+
     private fun logAnalysisFailure(error: Throwable) {
         val pesan = (error.message ?: error.javaClass.simpleName).replace('\n', ' ').replace('\r', ' ')
         Log.w(TAG, "AUTOMIX analisis gagal alasan=$pesan")

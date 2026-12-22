@@ -276,6 +276,34 @@ object YouTubeMusicApi {
         }
     }
 
+    /**
+     * Mencari versi lagu dari YouTube Music di Dispatchers.IO.
+     * Memakai filter lagu tanpa cadangan pencarian tanpa filter.
+     * Mengembalikan Result berisi daftar Song (maksimal 25 item).
+     */
+    suspend fun cariLagu(kueri: String): Result<List<Song>> = withContext(Dispatchers.IO) {
+        val trimmedQuery = kueri.trim()
+        if (trimmedQuery.isEmpty()) {
+            return@withContext Result.success(emptyList())
+        }
+
+        try {
+            val songs = parseSongSearch(executeSearchRequest(trimmedQuery, PARAMS_SONGS))
+            Result.success(songs.filter { it.jenis == JenisLagu.LAGU })
+        } catch (e: UnknownHostException) {
+            Log.e(TAG, "Pencarian versi lagu gagal: tidak ada internet (${e.message})")
+            Result.failure(Exception("Tidak ada koneksi internet"))
+        } catch (e: SocketTimeoutException) {
+            Log.e(TAG, "Pencarian versi lagu gagal: batas waktu terlampaui (${e.message})")
+            Result.failure(Exception("Koneksi terlalu lama"))
+        } catch (e: HttpException) {
+            Log.e(TAG, "Pencarian versi lagu gagal: ${e.message}")
+            Result.failure(e)
+        } catch (e: Exception) {
+            Log.e(TAG, "Pencarian versi lagu gagal: ${e.message}")
+            Result.failure(Exception("Gagal memuat hasil"))
+        }
+    }
     /** Mencari video, termasuk rekaman konser, dengan filter Video YouTube Music. */
     suspend fun cariVideo(kueri: String): Result<List<Song>> = withContext(Dispatchers.IO) {
         val query = kueri.trim()

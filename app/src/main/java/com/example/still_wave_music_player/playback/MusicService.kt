@@ -230,7 +230,7 @@ class MusicService : MediaSessionService() {
                         Log.d("MusikPlayer", "resolver dipanggil videoId=$videoId")
 
                         val resolved = try {
-                            YouTubeStreamResolver.resolve(videoId)
+                            YouTubeStreamResolver.resolve(videoId, pakaiAsli = uri.getQueryParameter("asli") == "1")
                         } catch (e: Exception) {
                             val shortMsg = e.message ?: e.javaClass.simpleName
                             Log.e("MusikPlayer", "resolver gagal: $shortMsg")
