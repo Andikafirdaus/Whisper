@@ -157,6 +157,7 @@ fun AppRoot(
     val crossfadeSeconds by playerViewModel.crossfadeSeconds.collectAsStateWithLifecycle()
     val autoMixEnabled by playerViewModel.autoMixEnabled.collectAsStateWithLifecycle()
     val autoMixMode by playerViewModel.autoMixMode.collectAsStateWithLifecycle()
+    val autoMixPenuh by playerViewModel.autoMixPenuh.collectAsStateWithLifecycle()
     val isLyricsEnabled by playerViewModel.isLyricsEnabled.collectAsStateWithLifecycle()
     val animationsEnabled by playerViewModel.animationsEnabled.collectAsStateWithLifecycle()
     val liquidGlassEnabled by playerViewModel.liquidGlassEnabled.collectAsStateWithLifecycle()
@@ -459,6 +460,8 @@ fun AppRoot(
                     onAutoMixChanged = playerViewModel::setAutoMixEnabled,
                     autoMixMode = autoMixMode,
                     onAutoMixModeChanged = playerViewModel::setAutoMixMode,
+                    autoMixPenuh = autoMixPenuh,
+                    onAutoMixPenuhChanged = playerViewModel::setAutoMixPenuh,
                     isLyricsEnabled = isLyricsEnabled,
                     onLyricsEnabledChanged = playerViewModel::setLyricsEnabled,
                     animationsEnabled = animationsEnabled,

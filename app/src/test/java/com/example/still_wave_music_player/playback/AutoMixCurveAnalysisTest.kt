@@ -2,6 +2,7 @@ package com.example.still_wave_music_player.playback
 
 import com.example.still_wave_music_player.playback.AutoMixAnalysisSpike.computeBlendTiming
 import com.example.still_wave_music_player.playback.AutoMixAnalysisSpike.shouldAnalyzeCurrentTrack
+import com.example.still_wave_music_player.utils.DevicePerformanceProfile
 import com.example.still_wave_music_player.playback.AutoMixAnalysisSpike.shouldQueueRequest
 import com.example.still_wave_music_player.playback.AutoMixAnalysisSpike.SpikePriority
 
@@ -283,7 +284,7 @@ class AutoMixCurveAnalysisTest {
             punyaProfil = false,
             cacheAda = false,
             sisaLaguMs = 120_000L,
-            profilPerangkat = "PENUH",
+            profilPerangkat = DevicePerformanceProfile.PENUH,
             autoMixAktif = true,
             listeningTogetherAktif = false
         )
@@ -297,7 +298,7 @@ class AutoMixCurveAnalysisTest {
             punyaProfil = true,
             cacheAda = false,
             sisaLaguMs = 120_000L,
-            profilPerangkat = "PENUH",
+            profilPerangkat = DevicePerformanceProfile.PENUH,
             autoMixAktif = true,
             listeningTogetherAktif = false
         )
@@ -310,7 +311,7 @@ class AutoMixCurveAnalysisTest {
             punyaProfil = false,
             cacheAda = true,
             sisaLaguMs = 120_000L,
-            profilPerangkat = "PENUH",
+            profilPerangkat = DevicePerformanceProfile.PENUH,
             autoMixAktif = true,
             listeningTogetherAktif = false
         )
@@ -323,7 +324,7 @@ class AutoMixCurveAnalysisTest {
             punyaProfil = false,
             cacheAda = false,
             sisaLaguMs = 60_000L,
-            profilPerangkat = "PENUH",
+            profilPerangkat = DevicePerformanceProfile.PENUH,
             autoMixAktif = true,
             listeningTogetherAktif = false
         )
@@ -336,7 +337,7 @@ class AutoMixCurveAnalysisTest {
             punyaProfil = false,
             cacheAda = false,
             sisaLaguMs = 120_000L,
-            profilPerangkat = "PENUH",
+            profilPerangkat = DevicePerformanceProfile.PENUH,
             autoMixAktif = false,
             listeningTogetherAktif = false
         )
@@ -349,7 +350,7 @@ class AutoMixCurveAnalysisTest {
             punyaProfil = false,
             cacheAda = false,
             sisaLaguMs = 120_000L,
-            profilPerangkat = "PENUH",
+            profilPerangkat = DevicePerformanceProfile.PENUH,
             autoMixAktif = true,
             listeningTogetherAktif = true
         )
@@ -362,7 +363,7 @@ class AutoMixCurveAnalysisTest {
             punyaProfil = false,
             cacheAda = false,
             sisaLaguMs = 120_000L,
-            profilPerangkat = "STANDAR",
+            profilPerangkat = DevicePerformanceProfile.STANDAR,
             autoMixAktif = true,
             listeningTogetherAktif = false
         )

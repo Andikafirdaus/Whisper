@@ -1,5 +1,7 @@
 package com.example.still_wave_music_player.playback
 
+import com.example.still_wave_music_player.data.repository.AutoMixMode
+import com.example.still_wave_music_player.utils.DevicePerformanceProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -51,5 +53,40 @@ class AutoMixTransitionPolicyTest {
         assertEquals(1_400L, AutoMixTransitionPolicy.durasiBlendAkhir(8_000L, 0.12, 1_400L))
         assertEquals(1_000L, AutoMixTransitionPolicy.durasiBlendAkhir(8_000L, 0.12, 700L))
         assertEquals(4_000L, AutoMixTransitionPolicy.durasiBlendAkhir(8_000L, null, 4_000L))
+    }
+
+    @Test
+    fun analisisDiloloskanOlehSaklarPenuhAtauProfilPenuh() {
+        for (profil in DevicePerformanceProfile.values()) {
+            assertEquals(
+                "analisis untuk $profil harus diizinkan oleh saklar penuh",
+                true,
+                AutoMixTransitionPolicy.analisisDiizinkan(profil, saklarPenuh = true)
+            )
+            assertEquals(
+                "analisis untuk $profil harus sama dengan (profil == PENUH) bila saklar off",
+                profil == DevicePerformanceProfile.PENUH,
+                AutoMixTransitionPolicy.analisisDiizinkan(profil, saklarPenuh = false)
+            )
+        }
+    }
+
+    @Test
+    fun blendAllowedMencakupSemuaKombinasiModePerangkatDanSaklar() {
+        val opsi = listOf(false, true)
+        for (aktif in opsi) for (saklar in opsi) for (basic in opsi) {
+            val expectedByMode = mapOf(
+                AutoMixMode.OTOMATIS to (aktif && (basic || saklar)),
+                AutoMixMode.SELALU_BLEND to aktif,
+                AutoMixMode.SEDERHANA to false
+            )
+            for ((mode, expected) in expectedByMode) {
+                assertEquals(
+                    "mode=$mode aktif=$aktif basic=$basic saklar=$saklar",
+                    expected,
+                    AutoMixTransitionPolicy.blendAllowed(aktif, mode, basic, saklar)
+                )
+            }
+        }
     }
 }

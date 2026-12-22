@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.media3.common.C
 import com.example.still_wave_music_player.data.remote.ResolvedStream
 import com.example.still_wave_music_player.data.remote.YouTubeStreamResolver
+import com.example.still_wave_music_player.data.repository.SettingsRepository
 import com.example.still_wave_music_player.together.ListenTogetherManager
 import com.example.still_wave_music_player.utils.DevicePerformanceProfile
 import kotlinx.coroutines.CoroutineScope
@@ -85,6 +86,7 @@ object AutoMixAnalysisSpike {
         val type: String
     )
 
+    private val failedAnalysisIds = ConcurrentHashMap.newKeySet<String>()
     private val profiles = ConcurrentHashMap<String, AnalysisProfile>()
     private val profileSummaries = ConcurrentHashMap<String, ProfileSummary>()
     private val introLogged = CopyOnWriteArraySet<String>()
@@ -149,20 +151,22 @@ object AutoMixAnalysisSpike {
         context: Context,
         nextVideoId: String,
         profile: DevicePerformanceProfile,
+        saklarPenuh: Boolean,
         remainingSecondsProvider: (() -> Double)? = null,
         caller: String = "tak dikenal",
         /** Prioritas antrean: SAAT_INI lebih tinggi dari BERIKUTNYA. */
         priority: SpikePriority = SpikePriority.BERIKUTNYA
     ) {
         if (!SPIKE_A_ENABLED) return
-        if (profile != DevicePerformanceProfile.PENUH) {
-            Log.d(TAG, "$LOG_PREFIX dilewati profil=$profile")
+        if (!AutoMixTransitionPolicy.analisisDiizinkan(profile, saklarPenuh)) {
+            Log.d(TAG, "$LOG_PREFIX dilewati profil=$profile saklarPenuh=$saklarPenuh")
             return
         }
         if (SPIKE_B_ENABLED) {
             loadProfile(context = context, videoId = nextVideoId)?.let {
                 profiles[nextVideoId] = it
                 profileSummaries[nextVideoId] = it.toSummary()
+                failedAnalysisIds.remove(nextVideoId)
                 Log.d(TAG, "$LOG_PREFIX cache ada $nextVideoId")
                 Log.d(
                     TAG,
@@ -239,7 +243,10 @@ object AutoMixAnalysisSpike {
                 } catch (e: CancellationException) {
                     // dibatalkan normal
                 } catch (e: Throwable) {
-                    Log.w(TAG, "$LOG_PREFIX terputus: ${e.message ?: e.javaClass.simpleName}")
+                    if (ensureActive(ctx)) {
+                        failedAnalysisIds.add(ctx.videoId)
+                        logAnalysisFailure(e)
+                    }
                 } finally {
                     // BUGFIX FIX12: putuskan HANYA koneksi milik job ini.
                     ctx.conn?.let { runCatching { it.disconnect() } }
@@ -268,11 +275,14 @@ object AutoMixAnalysisSpike {
                     // sudah mulai), tidak ada rekursi karena pendingRequest sudah null.
                     pendingToRun?.let { p ->
                         kotlinx.coroutines.MainScope().launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                            val settings = SettingsRepository.getInstance(context)
+                            if (!settings.autoMixEnabled.value) return@launch
                             Log.d(TAG, "$LOG_PREFIX mulai dari antrean: ${p.videoId} (prioritas=${p.priority})")
                             AutoMixAnalysisSpike.start(
                                 context = context,
                                 nextVideoId = p.videoId,
-                                profile = DevicePerformanceProfile.PENUH,
+                                profile = profile,
+                                saklarPenuh = settings.autoMixPenuh.value,
                                 remainingSecondsProvider = null,
                                 caller = p.caller,
                                 priority = p.priority
@@ -282,6 +292,13 @@ object AutoMixAnalysisSpike {
                 }
             }
         }
+    }
+
+    internal fun analysisFailed(videoId: String): Boolean = videoId in failedAnalysisIds
+
+    private fun logAnalysisFailure(error: Throwable) {
+        val pesan = (error.message ?: error.javaClass.simpleName).replace('\n', ' ').replace('\r', ' ')
+        Log.w(TAG, "AUTOMIX analisis gagal alasan=$pesan")
     }
 
     fun cancel(reason: String = "transisi") {
@@ -459,6 +476,7 @@ object AutoMixAnalysisSpike {
             saveProfile(context, profile)
             logProfile(profile)
             logSimpanBeat(nextVideoId, beatProfile)
+            failedAnalysisIds.remove(nextVideoId)
         }
         val factor = if (dec.ms > 0) "%.1f".format(dec.durationMs / dec.ms.toDouble()) else "?"
         Log.d(
@@ -1049,7 +1067,7 @@ object AutoMixAnalysisSpike {
      * - profil belum ada di memori (punyaProfil=false)
      * - cache tidak ada (cacheAda=false)
      * - sisa lagu > 90 detik
-     * - profil perangkat PENUH
+     * - profil perangkat PENUH atau saklar Auto Mix penuh ON
      * - Auto Mix aktif
      * - Listening Together tidak aktif
      */
@@ -1062,7 +1080,8 @@ object AutoMixAnalysisSpike {
         punyaProfil: Boolean,
         cacheAda: Boolean,
         sisaLaguMs: Long,
-        profilPerangkat: String,
+        profilPerangkat: DevicePerformanceProfile,
+        saklarPenuh: Boolean = false,
         autoMixAktif: Boolean,
         listeningTogetherAktif: Boolean
     ): AnalyzeDecision {
@@ -1070,7 +1089,9 @@ object AutoMixAnalysisSpike {
         if (cacheAda) return AnalyzeDecision(false, "cache ada, akan dimuat")
         if (!autoMixAktif) return AnalyzeDecision(false, "auto mix nonaktif")
         if (listeningTogetherAktif) return AnalyzeDecision(false, "listening together aktif")
-        if (profilPerangkat != "PENUH") return AnalyzeDecision(false, "profil=$profilPerangkat")
+        if (!AutoMixTransitionPolicy.analisisDiizinkan(profilPerangkat, saklarPenuh)) {
+            return AnalyzeDecision(false, "profil=$profilPerangkat")
+        }
         if (sisaLaguMs <= 90_000L) return AnalyzeDecision(false, "sisa=${sisaLaguMs}ms <= 90000ms")
         return AnalyzeDecision(true, "siap analisis")
     }

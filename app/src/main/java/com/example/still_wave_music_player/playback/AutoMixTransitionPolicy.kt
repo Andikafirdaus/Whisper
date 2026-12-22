@@ -43,6 +43,9 @@ object AutoMixTransitionPolicy {
         durasiBerdasarkanTempo(durasiDasarMs, selisihRelatif)
             .coerceAtMost(sisaUntukLimitMs.coerceAtLeast(DURASI_BLEND_MIN_MS))
 
+    fun analisisDiizinkan(profil: DevicePerformanceProfile, saklarPenuh: Boolean): Boolean =
+        saklarPenuh || profil == DevicePerformanceProfile.PENUH
+
     /**
      * Apakah blend dua pemutar boleh dipakai, berdasarkan mode Auto Mix dan
      * kemampuan perangkat. Syarat lain (online, Listening Together, Repeat One)
@@ -51,13 +54,14 @@ object AutoMixTransitionPolicy {
     fun blendAllowed(
         autoMixEnabled: Boolean,
         mode: AutoMixMode,
-        basicRequirementsMet: Boolean
+        basicRequirementsMet: Boolean,
+        saklarPenuh: Boolean
     ): Boolean {
         if (!autoMixEnabled) return false
         return when (mode) {
             AutoMixMode.SEDERHANA -> false
             AutoMixMode.SELALU_BLEND -> true
-            AutoMixMode.OTOMATIS -> basicRequirementsMet
+            AutoMixMode.OTOMATIS -> saklarPenuh || basicRequirementsMet
         }
     }
 
@@ -68,9 +72,10 @@ object AutoMixTransitionPolicy {
         currentIsOnline: Boolean,
         nextIsOnline: Boolean,
         listeningTogether: Boolean,
-        repeatOne: Boolean
+        repeatOne: Boolean,
+        saklarPenuh: Boolean
     ): Boolean {
-        return blendAllowed(autoMixEnabled, mode, basicRequirementsMet) &&
+        return blendAllowed(autoMixEnabled, mode, basicRequirementsMet, saklarPenuh) &&
             currentIsOnline &&
             nextIsOnline &&
             !listeningTogether &&

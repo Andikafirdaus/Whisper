@@ -2,6 +2,8 @@ package com.example.still_wave_music_player.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.still_wave_music_player.utils.DevicePerformance
+import com.example.still_wave_music_player.utils.DevicePerformanceProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +46,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_THEME_MODE = "mode_tema"
         private const val KEY_LIQUID_GLASS = "liquid_glass"
         private const val KEY_EQUALIZER_PRESET = "equalizer_preset"
+        private const val KEY_AUTO_MIX_PENUH = "auto_mix_penuh"
         private const val KEY_START_LATENCY_SAMPLES = "jeda_mulai_sampel"
 
         @Volatile
@@ -81,6 +84,10 @@ class SettingsRepository(context: Context) {
         MutableStateFlow(initial)
     }
     val autoMixMode: StateFlow<AutoMixMode> = _autoMixMode.asStateFlow()
+
+    val autoMixPenuhDefault = DevicePerformance.detect(context) == DevicePerformanceProfile.PENUH
+    private val _autoMixPenuh = MutableStateFlow(prefs.getBoolean(KEY_AUTO_MIX_PENUH, autoMixPenuhDefault))
+    val autoMixPenuh: StateFlow<Boolean> = _autoMixPenuh.asStateFlow()
 
     private val _isLyricsEnabled = MutableStateFlow(prefs.getBoolean(KEY_SHOW_LYRICS, true))
     val isLyricsEnabled: StateFlow<Boolean> = _isLyricsEnabled.asStateFlow()
@@ -120,6 +127,11 @@ class SettingsRepository(context: Context) {
     fun setAutoMixEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_MIX, enabled).apply()
         _autoMixEnabled.value = enabled
+    }
+
+    fun setAutoMixPenuh(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_MIX_PENUH, enabled).apply()
+        _autoMixPenuh.value = enabled
     }
 
     fun setAutoMixMode(mode: AutoMixMode) {

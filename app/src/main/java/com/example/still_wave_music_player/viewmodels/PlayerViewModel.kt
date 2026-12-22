@@ -98,6 +98,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val crossfadeSeconds: StateFlow<Int> = settingsRepository.crossfadeSeconds
     val autoMixEnabled: StateFlow<Boolean> = settingsRepository.autoMixEnabled
     val autoMixMode: StateFlow<AutoMixMode> = settingsRepository.autoMixMode
+    val autoMixPenuh: StateFlow<Boolean> = settingsRepository.autoMixPenuh
     val isLyricsEnabled: StateFlow<Boolean> = settingsRepository.isLyricsEnabled
     val animationsEnabled: StateFlow<Boolean> = settingsRepository.animationsEnabled
     val themeMode: StateFlow<ThemeMode> = settingsRepository.themeMode
@@ -116,6 +117,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setAutoMixEnabled(enabled: Boolean) {
         settingsRepository.setAutoMixEnabled(enabled)
+    }
+
+    fun setAutoMixPenuh(enabled: Boolean) {
+        settingsRepository.setAutoMixPenuh(enabled)
     }
 
     fun setAutoMixMode(mode: AutoMixMode) {

@@ -66,6 +66,7 @@ class MusicService : MediaSessionService() {
 
     // Fase 5: Prefetch & Crossfade
     private val serviceScope = CoroutineScope(Dispatchers.Main)
+    private var autoMixPenuhLogJob: Job? = null
     private var prefetchJob: Job? = null
     private var crossfadeJob: Job? = null
     private var isFadingOut = false
@@ -192,6 +193,13 @@ class MusicService : MediaSessionService() {
                 "inti=$cpuCores sdk=${Build.VERSION.SDK_INT}"
         )
         super.onCreate()
+        autoMixPenuhLogJob = serviceScope.launch {
+            settingsRepository.autoMixPenuh.collect { saklarPenuh ->
+                logAutoMixPenuh(saklarPenuh)
+                autoMixLogMediaId = null
+                activePlayer?.let(::logAutoMixModeOnce)
+            }
+        }
         YouTubeStreamResolver.clearCache()
 
         val audioAttributes = AudioAttributes.Builder()
@@ -628,6 +636,7 @@ class MusicService : MediaSessionService() {
     override fun onDestroy() {
         // LOGSAVER: hentikan penangkap logcat sebelum service dilepas
         DebugLogBuffer.stop()
+        autoMixPenuhLogJob?.cancel()
         prefetchJob?.cancel()
         crossfadeJob?.cancel()
         transitionController?.player?.let { resetBassSwapSpeed(it, "onDestroy") }
@@ -689,9 +698,10 @@ class MusicService : MediaSessionService() {
             Log.d("MusikPlayer", "autoMix prefetch ${videoIds.size} lagu berikutnya")
         }
 
+        val saklarPenuh = settingsRepository.autoMixPenuh.value
         // TAHAP-1B: analisis lagu yang SEDANG diputar bila belum berprofil.
         // Syarat: profil tidak ada di memori, cache tidak ada, sisa > 90 detik,
-        // profil PENUH, Auto Mix aktif, bukan Listening Together.
+        // analisis diizinkan, Auto Mix aktif, bukan Listening Together.
         // Urutan: lagu saat ini DULU, baru lagu berikutnya.
         // Jika ada job aktif, request masuk antrean (tidak membatalkan job lama).
         if (settingsRepository.autoMixEnabled.value && !ListenTogetherManager.isConnected()) {
@@ -712,7 +722,8 @@ class MusicService : MediaSessionService() {
                     punyaProfil = currentHasProfile,
                     cacheAda = false,
                     sisaLaguMs = currentRemainingMs,
-                    profilPerangkat = performanceProfile.name,
+                    profilPerangkat = performanceProfile,
+                    saklarPenuh = saklarPenuh,
                     autoMixAktif = settingsRepository.autoMixEnabled.value,
                     listeningTogetherAktif = ListenTogetherManager.isConnected()
                 )
@@ -730,7 +741,8 @@ class MusicService : MediaSessionService() {
                         this,
                         currentVideoId,
                         performanceProfile,
-                        remainingSecondsProvider,
+                        saklarPenuh = saklarPenuh,
+                        remainingSecondsProvider = remainingSecondsProvider,
                         caller = "laguSaatIni",
                         priority = AutoMixAnalysisSpike.SpikePriority.SAAT_INI
                     )
@@ -739,7 +751,7 @@ class MusicService : MediaSessionService() {
         }
 
         // SPIKE-A: ukur kelayakan unduh+decode hanya untuk lagu berikutnya saja
-        // (online, Auto Mix aktif, bukan Listening Together). Hanya PENUH yang jalan.
+        // (online, Auto Mix aktif, bukan Listening Together).
         if (settingsRepository.autoMixEnabled.value && !ListenTogetherManager.isConnected()) {
             val nextVideoId = videoIds.firstOrNull()
             if (nextVideoId != null) {
@@ -758,7 +770,8 @@ class MusicService : MediaSessionService() {
                     this,
                     nextVideoId,
                     performanceProfile,
-                    remainingSecondsProvider,
+                    saklarPenuh = saklarPenuh,
+                    remainingSecondsProvider = remainingSecondsProvider,
                     caller = spikeCaller
                 )
             }
@@ -891,11 +904,25 @@ class MusicService : MediaSessionService() {
         return AutoMixTransitionPolicy.blendAllowed(
             autoMixEnabled = settingsRepository.autoMixEnabled.value,
             mode = settingsRepository.autoMixMode.value,
-            basicRequirementsMet = basicBlendOk
+            basicRequirementsMet = basicBlendOk,
+            saklarPenuh = settingsRepository.autoMixPenuh.value
         )
     }
 
-    /** Cetak log "AUTOMIX mode=... blendDiizinkan=... alasan=..." sekali per lagu. */
+    private fun logAutoMixPenuh(saklarPenuh: Boolean) {
+        val bawaan = settingsRepository.autoMixPenuhDefault
+        val analisis = AutoMixTransitionPolicy.analisisDiizinkan(performanceProfile, saklarPenuh)
+        val blendPaksa = saklarPenuh && settingsRepository.autoMixEnabled.value &&
+            settingsRepository.autoMixMode.value != AutoMixMode.SEDERHANA
+        Log.d(
+            "MusikPlayer",
+            "AUTOMIX penuh saklar=${if (saklarPenuh) "on" else "off"} " +
+                "bawaan=${if (bawaan) "on" else "off"} profil=$performanceProfile " +
+                "analisis=${if (analisis) "ya" else "tidak"} blendPaksa=${if (blendPaksa) "ya" else "tidak"}"
+        )
+    }
+
+    /** Cetak log mode sekali per lagu, atau saat saklar penuh berubah. */
     private fun logAutoMixModeOnce(player: ExoPlayer) {
         val mediaId = player.currentMediaItem?.mediaId
         if (mediaId == autoMixLogMediaId) return
@@ -914,6 +941,7 @@ class MusicService : MediaSessionService() {
             mode == AutoMixMode.SEDERHANA -> "mode sederhana"
             mode == AutoMixMode.SELALU_BLEND -> "paksa blend"
             basicBlendOk -> "perangkat memenuhi syarat"
+            blendDiizinkan -> "dipaksa saklar penuh"
             else -> "perangkat tidak memenuhi syarat"
         }
         Log.d("MusikPlayer", "AUTOMIX mode=$modeLabel blendDiizinkan=$blendDiizinkan alasan=$alasan")
@@ -922,8 +950,14 @@ class MusicService : MediaSessionService() {
     private fun prepareAutoMixStandby(player: ExoPlayer, remainingMs: Long, crossfadeMs: Long) {
         val currentMediaId = player.currentMediaItem?.mediaId
 
-        // TAHAP-1: ambil ringkasan profil dari memori (tanpa baca file)
-        val summary = AutoMixAnalysisSpike.getProfileSummary(currentMediaId ?: "")
+        // Pasangan dengan analisis gagal tetap blend biasa, tanpa timing/kisi dari profil parsial.
+        val nextIndex = player.currentMediaItemIndex + 1
+        val nextMediaId = if (nextIndex < player.mediaItemCount) player.getMediaItemAt(nextIndex).mediaId else ""
+        val pakaiHasilAnalisis = AutoMixTransitionPolicy.analisisDiizinkan(
+            performanceProfile, settingsRepository.autoMixPenuh.value
+        ) && !AutoMixAnalysisSpike.analysisFailed(currentMediaId.orEmpty()) &&
+            !AutoMixAnalysisSpike.analysisFailed(nextMediaId)
+        val summary = if (pakaiHasilAnalisis) AutoMixAnalysisSpike.getProfileSummary(currentMediaId.orEmpty()) else null
         val punyaProfil = summary != null
 
         // Hitung timing berdasarkan ujung efektif
@@ -951,7 +985,6 @@ class MusicService : MediaSessionService() {
             return
         }
         
-        val nextIndex = player.currentMediaItemIndex + 1
         if (nextIndex >= player.mediaItemCount) {
             logStandbyDiagnostic(currentMediaId, "tidak ada item berikutnya index=$nextIndex count=${player.mediaItemCount}")
             return
@@ -971,7 +1004,8 @@ class MusicService : MediaSessionService() {
             currentIsOnline = currentIsOnline,
             nextIsOnline = nextIsOnline,
             listeningTogether = ListenTogetherManager.isConnected(),
-            repeatOne = player.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE
+            repeatOne = player.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE,
+            saklarPenuh = settingsRepository.autoMixPenuh.value
         )
         if (!eligible) {
             logStandbyDiagnostic(

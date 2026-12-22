@@ -62,6 +62,7 @@ import com.example.still_wave_music_player.R
 import com.example.still_wave_music_player.data.repository.LyricsRepository
 import com.example.still_wave_music_player.data.repository.AutoMixMode
 import com.example.still_wave_music_player.data.repository.SearchHistoryRepository
+import com.example.still_wave_music_player.playback.AutoMixTransitionPolicy
 import com.example.still_wave_music_player.playback.SleepTimerState
 import com.example.still_wave_music_player.playback.DebugLogBuffer
 import com.example.still_wave_music_player.together.TogetherPreferences
@@ -92,6 +93,8 @@ fun SettingsScreen(
     onAutoMixChanged: (Boolean) -> Unit,
     autoMixMode: AutoMixMode,
     onAutoMixModeChanged: (AutoMixMode) -> Unit,
+    autoMixPenuh: Boolean,
+    onAutoMixPenuhChanged: (Boolean) -> Unit,
     isLyricsEnabled: Boolean,
     onLyricsEnabledChanged: (Boolean) -> Unit,
     animationsEnabled: Boolean,
@@ -195,6 +198,13 @@ fun SettingsScreen(
             )
             if (autoMixEnabled) {
                 SettingsDivider()
+                SettingsSwitchRow(
+                    title = "Auto Mix penuh",
+                    subtitle = "Bisa terasa berat di HP lama.",
+                    checked = autoMixPenuh,
+                    onCheckedChange = onAutoMixPenuhChanged
+                )
+                SettingsDivider()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -248,7 +258,9 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     val note = when {
                         autoMixMode == AutoMixMode.SELALU_BLEND -> "Bisa terasa berat di HP lama"
-                        autoMixMode == AutoMixMode.OTOMATIS && !basicBlendOk ->
+                        autoMixMode == AutoMixMode.OTOMATIS && !AutoMixTransitionPolicy.blendAllowed(
+                            autoMixEnabled, autoMixMode, basicBlendOk, autoMixPenuh
+                        ) ->
                             "Perangkat ini memakai transisi sederhana. Pilih 'Selalu blend' untuk mencoba."
                         autoMixMode == AutoMixMode.SEDERHANA -> "Selalu memakai transisi sederhana satu pemutar"
                         else -> ""
