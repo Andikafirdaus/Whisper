@@ -1,7 +1,10 @@
 package com.example.still_wave_music_player.data.repository
 
+import com.example.still_wave_music_player.data.model.JenisLagu
 import java.util.Locale
 import kotlin.math.abs
+
+internal fun jenisPerluDipetakan(jenis: JenisLagu): Boolean = jenis == JenisLagu.TAK_DIKETAHUI
 
 internal data class KandidatVersiLagu(
     val videoId: String,

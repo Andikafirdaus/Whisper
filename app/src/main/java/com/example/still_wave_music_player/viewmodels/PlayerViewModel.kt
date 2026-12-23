@@ -31,6 +31,7 @@ import com.example.still_wave_music_player.data.repository.PencocokVersiLagu
 import com.example.still_wave_music_player.data.repository.SettingsRepository
 import com.example.still_wave_music_player.data.repository.ThemeMode
 import com.example.still_wave_music_player.data.repository.VersiLaguPeta
+import com.example.still_wave_music_player.data.repository.jenisPerluDipetakan
 import com.example.still_wave_music_player.playback.AutoMixAnalysisSpike
 import com.example.still_wave_music_player.playback.MusicService
 import com.example.still_wave_music_player.playback.SleepTimerManager // TAMBAHAN IMPORT
@@ -503,7 +504,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var versiLaguJob: Job? = null
 
     private fun idPerluDipetakan(song: Song): String? = song.videoId?.takeIf {
-        it.isNotBlank() && song.contentUri.isNullOrEmpty() && song.jenis != JenisLagu.LAGU &&
+        it.isNotBlank() && song.contentUri.isNullOrEmpty() && jenisPerluDipetakan(song.jenis) &&
             !ListenTogetherManager.isConnected() && versiLaguPeta.status(it) == null
     }
 

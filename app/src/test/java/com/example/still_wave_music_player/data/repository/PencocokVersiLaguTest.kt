@@ -1,10 +1,17 @@
 package com.example.still_wave_music_player.data.repository
 
+import com.example.still_wave_music_player.data.model.JenisLagu
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PencocokVersiLaguTest {
+    @Test fun jenisLaguTidakDipetakan() = assertFalse(jenisPerluDipetakan(JenisLagu.LAGU))
+    @Test fun jenisVideoTidakDipetakan() = assertFalse(jenisPerluDipetakan(JenisLagu.VIDEO))
+    @Test fun jenisTakDiketahuiDipetakan() = assertTrue(jenisPerluDipetakan(JenisLagu.TAK_DIKETAHUI))
+
     private val lagu = KandidatVersiLagu("lagu", "Run", "Joji", 210_000L)
 
     private fun pilih(
