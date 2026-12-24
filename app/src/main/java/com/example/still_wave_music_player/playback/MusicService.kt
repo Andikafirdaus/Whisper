@@ -28,6 +28,7 @@ import androidx.media3.session.MediaSessionService
 import com.example.still_wave_music_player.MainActivity
 import com.example.still_wave_music_player.data.remote.PasanganVideo
 import com.example.still_wave_music_player.data.remote.ResolvedStream
+import com.example.still_wave_music_player.data.remote.TINGGI_VIDEO_BAWAAN
 import com.example.still_wave_music_player.data.remote.YouTubeStreamResolver
 import com.example.still_wave_music_player.data.repository.AutoMixMode
 import com.example.still_wave_music_player.data.repository.SettingsRepository
@@ -95,6 +96,9 @@ class MusicService : MediaSessionService() {
     private lateinit var sumberMediaUtama: MediaSource.Factory
     private lateinit var sessionListener: Player.Listener
     private lateinit var settingsRepository: SettingsRepository
+    private var kualitasVideoJob: Job? = null
+    @Volatile
+    private var tinggiVideoDipilih = TINGGI_VIDEO_BAWAAN
     private val jedaMulaiEstimator = JedaMulaiEstimator(BEAT_ALIGN_LATENCY_COMP_MS)
     private lateinit var performanceProfile: DevicePerformanceProfile
     // Mengingat kondisi dasar untuk blend dua pemutar (bukan low-RAM & RAM >= 3 GB).
@@ -188,6 +192,7 @@ class MusicService : MediaSessionService() {
 
     override fun onCreate() {
         settingsRepository = SettingsRepository.getInstance(this)
+        tinggiVideoDipilih = settingsRepository.tinggiVideo.value
         performanceProfile = DevicePerformance.detect(this)
         basicBlendOk = DevicePerformance.basicBlendRequirementsMet(this)
         val activityManager = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
@@ -281,7 +286,7 @@ class MusicService : MediaSessionService() {
                         ?: uri.path?.trimStart('/')?.takeIf { it.isNotBlank() }
                         ?: ""
                     val resolved = try {
-                        pilihStream(YouTubeStreamResolver.resolvePasangan(videoId))
+                        pilihStream(YouTubeStreamResolver.resolvePasangan(videoId, tinggiMaks = tinggiVideoDipilih))
                     } catch (e: Exception) {
                         val shortMsg = e.message ?: e.javaClass.simpleName
                         Log.e("MusikPlayer", "resolver gagal: $shortMsg")
@@ -430,6 +435,40 @@ class MusicService : MediaSessionService() {
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this).build()
         )
+
+        kualitasVideoJob = serviceScope.launch {
+            var emisiPertama = true
+            settingsRepository.tinggiVideo.collect { tinggi ->
+                val sebelumnya = tinggiVideoDipilih
+                tinggiVideoDipilih = tinggi
+                if (!emisiPertama && tinggi != sebelumnya) muatUlangKualitasVideo()
+                emisiPertama = false
+            }
+        }
+    }
+
+    private fun muatUlangKualitasVideo() {
+        val player = activePlayer ?: return
+        val item = player.currentMediaItem ?: return
+        val uri = item.requestMetadata.mediaUri ?: item.localConfiguration?.uri ?: return
+        if (!PenandaYtm.adalahVideo(uri.toString())) return
+        val videoId = uri.host?.takeIf { it.isNotBlank() } ?: uri.path?.trimStart('/').orEmpty()
+        if (videoId.isBlank() || videoId in videoGagalIds) return
+        val index = player.currentMediaItemIndex
+        if (index !in 0 until player.mediaItemCount) return
+
+        val posisi = player.currentPosition.coerceAtLeast(0L)
+        val playWhenReady = player.playWhenReady
+        bangunUlangSumberAktif(player, item, index, posisi)
+        player.playWhenReady = playWhenReady
+    }
+
+    private fun bangunUlangSumberAktif(player: ExoPlayer, item: MediaItem, index: Int, posisi: Long) {
+        // replaceMediaItem dengan item identik dapat memakai ulang sumber lama.
+        player.addMediaSource(index + 1, sumberMediaUtama.createMediaSource(item))
+        player.removeMediaItem(index)
+        player.seekTo(index, posisi)
+        player.prepare()
     }
 
     /**
@@ -650,11 +689,7 @@ class MusicService : MediaSessionService() {
                 val posisi = player.currentPosition.coerceAtLeast(0L)
                 YouTubeStreamResolver.invalidate(videoId)
                 Log.w("MusikPlayer", "VIDEO gabung gagal id=$videoId kode=$errorCodeName -> audio")
-                // replaceMediaItem dengan item identik dapat memakai ulang sumber yang gagal.
-                player.addMediaSource(index + 1, sumberMediaUtama.createMediaSource(currentItem))
-                player.removeMediaItem(index)
-                player.seekTo(index, posisi)
-                player.prepare()
+                bangunUlangSumberAktif(player, currentItem, index, posisi)
                 return
             }
 
@@ -713,6 +748,7 @@ class MusicService : MediaSessionService() {
     override fun onDestroy() {
         // LOGSAVER: hentikan penangkap logcat sebelum service dilepas
         DebugLogBuffer.stop()
+        kualitasVideoJob?.cancel()
         autoMixPenuhLogJob?.cancel()
         prefetchJob?.cancel()
         crossfadeJob?.cancel()

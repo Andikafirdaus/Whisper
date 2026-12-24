@@ -2,6 +2,8 @@ package com.example.still_wave_music_player.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.still_wave_music_player.data.remote.TINGGI_VIDEO_BAWAAN
+import com.example.still_wave_music_player.data.remote.normalisasiTinggiVideo
 import com.example.still_wave_music_player.utils.DevicePerformance
 import com.example.still_wave_music_player.utils.DevicePerformanceProfile
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +50,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_EQUALIZER_PRESET = "equalizer_preset"
         private const val KEY_AUTO_MIX_PENUH = "auto_mix_penuh"
         private const val KEY_START_LATENCY_SAMPLES = "jeda_mulai_sampel"
+        private const val KEY_TINGGI_VIDEO = "tinggi_video"
 
         @Volatile
         private var instance: SettingsRepository? = null
@@ -111,6 +114,17 @@ class SettingsRepository(context: Context) {
 
     private val _equalizerPreset = MutableStateFlow(prefs.getString(KEY_EQUALIZER_PRESET, "Datar") ?: "Datar")
     val equalizerPreset: StateFlow<String> = _equalizerPreset.asStateFlow()
+
+    private val _tinggiVideo = MutableStateFlow(
+        normalisasiTinggiVideo(prefs.getInt(KEY_TINGGI_VIDEO, TINGGI_VIDEO_BAWAAN))
+    )
+    val tinggiVideo: StateFlow<Int> = _tinggiVideo.asStateFlow()
+
+    fun setTinggiVideo(tinggi: Int) {
+        val normal = normalisasiTinggiVideo(tinggi)
+        prefs.edit().putInt(KEY_TINGGI_VIDEO, normal).apply()
+        _tinggiVideo.value = normal
+    }
 
     fun setAutoRadioEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_RADIO, enabled).apply()

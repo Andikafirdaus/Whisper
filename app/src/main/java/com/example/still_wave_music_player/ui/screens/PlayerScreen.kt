@@ -67,12 +67,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -131,6 +134,9 @@ import androidx.core.content.ContextCompat
 import com.example.still_wave_music_player.data.model.LyricLine
 import com.example.still_wave_music_player.data.model.LyricsUiState
 import com.example.still_wave_music_player.data.model.Song
+import com.example.still_wave_music_player.data.remote.DAFTAR_TINGGI_VIDEO
+import com.example.still_wave_music_player.data.remote.labelKualitas
+import com.example.still_wave_music_player.data.remote.labelKualitasAktual
 import com.example.still_wave_music_player.together.ListenTogetherManager
 import com.example.still_wave_music_player.together.TogetherStatus
 import com.example.still_wave_music_player.ui.components.AlbumArt
@@ -188,6 +194,8 @@ fun PlayerScreen(
     punyaTrackVideo: Boolean,
     lebarVideo: Int,
     tinggiVideo: Int,
+    tinggiVideoDipilih: Int,
+    onPilihKualitasVideo: (Int) -> Unit,
     onPasangLayarVideo: (SurfaceView) -> Unit,
     onLepasLayarVideo: (SurfaceView) -> Unit,
     expansion: () -> Float = { 1f },
@@ -212,9 +220,10 @@ fun PlayerScreen(
         val videoTampil = tampilkanVideo(itemVideo, punyaTrackVideo)
         val rasio = rasioVideo(lebarVideo, tinggiVideo)
         var layarPenuh by rememberSaveable { mutableStateOf(false) }
-        val overlayVideoAktif = layarPenuh && videoTampil
-        LaunchedEffect(videoTampil) {
-            if (!videoTampil) layarPenuh = false
+        val bisaPertahankanLayarPenuh = itemVideo && (punyaTrackVideo || isBuffering)
+        val overlayVideoAktif = layarPenuh && bisaPertahankanLayarPenuh
+        LaunchedEffect(bisaPertahankanLayarPenuh) {
+            if (!bisaPertahankanLayarPenuh) layarPenuh = false
         }
         BackHandler(enabled = true) {
             if (layarPenuh) layarPenuh = false else onClose()
@@ -472,11 +481,13 @@ fun PlayerScreen(
                     ) {
                         Box(Modifier.aspectRatio(rasio)) {
                             PermukaanVideo(rasio, onPasangLayarVideo, onLepasLayarVideo)
-                            IkonLayarPenuh(
-                                keluar = false,
-                                onClick = { layarPenuh = true },
-                                modifier = Modifier.align(Alignment.BottomEnd)
-                            )
+                            Row(
+                                modifier = Modifier.align(Alignment.BottomEnd),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                MenuKualitasVideo(tinggiVideoDipilih, tinggiVideo, onPilihKualitasVideo)
+                                IkonLayarPenuh(keluar = false, onClick = { layarPenuh = true })
+                            }
                         }
                     }
                 }
@@ -531,6 +542,11 @@ fun PlayerScreen(
                         sizeDp = 600.dp,
                         customSizePx = 1200
                     )
+                    if (itemVideo && !showLyrics && !showQueue && expansion() >= 0.99f) {
+                        Box(Modifier.align(Alignment.BottomEnd)) {
+                            MenuKualitasVideo(tinggiVideoDipilih, tinggiVideo, onPilihKualitasVideo)
+                        }
+                    }
                 }
             }
 
@@ -735,6 +751,9 @@ fun PlayerScreen(
                 rasio = rasio,
                 isPlaying = isPlaying,
                 progress = progress,
+                tinggiVideoDipilih = tinggiVideoDipilih,
+                tinggiVideo = tinggiVideo,
+                onPilihKualitasVideo = onPilihKualitasVideo,
                 onTogglePlayPause = onTogglePlayPause,
                 onSeek = onSeek,
                 onPasang = onPasangLayarVideo,
@@ -762,6 +781,9 @@ private fun VideoLayarPenuh(
     rasio: Float,
     isPlaying: Boolean,
     progress: Float,
+    tinggiVideoDipilih: Int,
+    tinggiVideo: Int,
+    onPilihKualitasVideo: (Int) -> Unit,
     onTogglePlayPause: () -> Unit,
     onSeek: (Float) -> Unit,
     onPasang: (SurfaceView) -> Unit,
@@ -802,8 +824,9 @@ private fun VideoLayarPenuh(
         var kontrolTampil by remember { mutableStateOf(true) }
         var interaksi by remember { mutableIntStateOf(0) }
         var progresGeser by remember { mutableStateOf<Float?>(null) }
-        LaunchedEffect(kontrolTampil, interaksi, progresGeser != null) {
-            if (kontrolTampil && progresGeser == null) {
+        var menuKualitasTerbuka by remember { mutableStateOf(false) }
+        LaunchedEffect(kontrolTampil, interaksi, progresGeser != null, menuKualitasTerbuka) {
+            if (kontrolTampil && progresGeser == null && !menuKualitasTerbuka) {
                 delay(3000)
                 kontrolTampil = false
             }
@@ -840,8 +863,53 @@ private fun VideoLayarPenuh(
                         },
                         modifier = Modifier.weight(1f).semantics { contentDescription = "Progres pemutaran" }
                     )
+                    MenuKualitasVideo(
+                        tinggiVideoDipilih, tinggiVideo, onPilihKualitasVideo,
+                        onUbahTerbuka = { menuKualitasTerbuka = it }
+                    )
                     IkonLayarPenuh(keluar = true, onClick = onClose)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuKualitasVideo(
+    dipilih: Int,
+    aktual: Int,
+    onPilih: (Int) -> Unit,
+    onUbahTerbuka: (Boolean) -> Unit = {}
+) {
+    var terbuka by remember { mutableStateOf(false) }
+    fun ubahTerbuka(nilai: Boolean) {
+        terbuka = nilai
+        onUbahTerbuka(nilai)
+    }
+
+    Box {
+        TextButton(
+            onClick = { ubahTerbuka(true) },
+            modifier = Modifier.semantics { contentDescription = "Kualitas video" }
+        ) {
+            Text(
+                labelKualitasAktual(dipilih, aktual),
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+        DropdownMenu(expanded = terbuka, onDismissRequest = { ubahTerbuka(false) }) {
+            DAFTAR_TINGGI_VIDEO.forEach { tinggi ->
+                DropdownMenuItem(
+                    text = { Text(labelKualitas(tinggi)) },
+                    trailingIcon = if (tinggi == dipilih) {
+                        { Icon(AppIcons.Check, contentDescription = "Dipilih") }
+                    } else null,
+                    onClick = {
+                        ubahTerbuka(false)
+                        onPilih(tinggi)
+                    }
+                )
             }
         }
     }

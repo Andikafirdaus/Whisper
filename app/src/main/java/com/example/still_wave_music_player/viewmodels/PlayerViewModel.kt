@@ -126,6 +126,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val themeMode: StateFlow<ThemeMode> = settingsRepository.themeMode
     val liquidGlassEnabled: StateFlow<Boolean> = settingsRepository.liquidGlassEnabled
     val equalizerPreset: StateFlow<String> = settingsRepository.equalizerPreset
+    val tinggiVideoDipilih: StateFlow<Int> = settingsRepository.tinggiVideo
+
+    fun setTinggiVideo(tinggi: Int) {
+        settingsRepository.setTinggiVideo(tinggi)
+    }
 
     fun setAutoRadioEnabled(enabled: Boolean) {
         settingsRepository.setAutoRadioEnabled(enabled)

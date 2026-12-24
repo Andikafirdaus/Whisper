@@ -1077,6 +1077,7 @@ fun PlayerScreenContents(
 ) {
     val song = playerState.currentSong
     if (song != null) {
+        val tinggiVideoDipilih by playerViewModel.tinggiVideoDipilih.collectAsStateWithLifecycle()
         PlayerScreen(
             song = song,
             isPlaying = playerState.isPlaying,
@@ -1095,6 +1096,8 @@ fun PlayerScreenContents(
             punyaTrackVideo = playerState.punyaTrackVideo,
             lebarVideo = playerState.lebarVideo,
             tinggiVideo = playerState.tinggiVideo,
+            tinggiVideoDipilih = tinggiVideoDipilih,
+            onPilihKualitasVideo = playerViewModel::setTinggiVideo,
             onPasangLayarVideo = playerViewModel::pasangLayarVideo,
             onLepasLayarVideo = playerViewModel::lepasLayarVideo,
             expansion = expansion,
