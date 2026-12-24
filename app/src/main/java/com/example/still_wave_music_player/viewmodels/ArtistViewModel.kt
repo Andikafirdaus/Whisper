@@ -5,8 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.example.still_wave_music_player.data.model.AlbumSearchResult
 import com.example.still_wave_music_player.data.model.ArtistDetails
 import com.example.still_wave_music_player.data.model.Song
-import com.example.still_wave_music_player.data.remote.YouTubeMusicApi
 import com.example.still_wave_music_player.data.remote.ArtistArtworkApi
+import com.example.still_wave_music_player.data.remote.KelompokVideoArtis
+import com.example.still_wave_music_player.data.remote.YouTubeMusicApi
+import com.example.still_wave_music_player.data.remote.cocokDenganArtis
+import com.example.still_wave_music_player.data.remote.gabungTanpaDuplikat
+import com.example.still_wave_music_player.data.remote.klasifikasiVideoArtis
+import com.example.still_wave_music_player.data.remote.normalisasiNamaArtis
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,7 +46,21 @@ sealed interface ArtistReleasesState {
     data class Failed(val pesan: String) : ArtistReleasesState
 }
 
+internal sealed interface VideoArtisState {
+    data object Kosong : VideoArtisState
+    data object Memuat : VideoArtisState
+    data class Siap(val klip: List<Song>, val live: List<Song>) : VideoArtisState
+}
+
 class ArtistViewModel : ViewModel() {
+    private companion object {
+        const val BATAS_VIDEO_PER_BAGIAN = 10
+        val cacheVideoArtis = mutableMapOf<String, VideoArtisState.Siap>()
+    }
+
+    private val _videoArtis = MutableStateFlow<VideoArtisState>(VideoArtisState.Kosong)
+    internal val videoArtis = _videoArtis.asStateFlow()
+    private var videoArtisJob: Job? = null
     private val _uiState = MutableStateFlow<ArtistUiState>(ArtistUiState.Memuat)
     val uiState: StateFlow<ArtistUiState> = _uiState.asStateFlow()
 
@@ -114,10 +133,42 @@ class ArtistViewModel : ViewModel() {
         }
     }
 
+    private fun muatVideoArtis(namaArtis: String) {
+        val kunci = normalisasiNamaArtis(namaArtis)
+        if (kunci.isEmpty()) return
+        cacheVideoArtis[kunci]?.let {
+            _videoArtis.value = it
+            return
+        }
+
+        _videoArtis.value = VideoArtisState.Memuat
+        videoArtisJob = viewModelScope.launch {
+            // cariVideo menangani galat jaringan sebagai Result dan meneruskan pembatalan.
+            val video = YouTubeMusicApi.cariVideo(namaArtis).getOrNull()
+            if (video == null) {
+                _videoArtis.value = VideoArtisState.Kosong
+                return@launch
+            }
+
+            val kelompok = gabungTanpaDuplikat(video.filter {
+                !it.videoId.isNullOrBlank() && cocokDenganArtis(namaArtis, it.title, it.artist)
+            }).groupBy { klasifikasiVideoArtis(it.title) }
+            val hasil = VideoArtisState.Siap(
+                klip = kelompok[KelompokVideoArtis.KLIP].orEmpty().take(BATAS_VIDEO_PER_BAGIAN),
+                live = kelompok[KelompokVideoArtis.LIVE].orEmpty().take(BATAS_VIDEO_PER_BAGIAN)
+            )
+            cacheVideoArtis[kunci] = hasil
+            _videoArtis.value = hasil
+        }
+    }
+
     private fun muat(browseId: String) {
+        videoArtisJob?.cancel()
+        _videoArtis.value = VideoArtisState.Kosong
         _uiState.value = ArtistUiState.Memuat
         viewModelScope.launch {
             val result = YouTubeMusicApi.browseArtist(browseId)
+            if (currentBrowseId != browseId) return@launch
             result.fold(
                 onSuccess = { details -> handleSukses(details, browseId) },
                 onFailure = { error ->
@@ -129,6 +180,7 @@ class ArtistViewModel : ViewModel() {
 
     private fun handleSukses(details: ArtistDetails, browseId: String) {
         _uiState.value = ArtistUiState.Sukses(details)
+        muatVideoArtis(details.name)
 
         // Cek cache memori dulu → langsung Ready (tidak ada fase Loading, tidak ada pop-in).
         val memoryHit = ArtistArtworkApi.peekMemory(details.name)

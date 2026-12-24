@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -100,6 +101,7 @@ import com.example.still_wave_music_player.utils.gaussianish
 import com.example.still_wave_music_player.viewmodels.AppleArtistState
 import com.example.still_wave_music_player.viewmodels.ArtistUiState
 import com.example.still_wave_music_player.viewmodels.ArtistViewModel
+import com.example.still_wave_music_player.viewmodels.VideoArtisState
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -224,6 +226,7 @@ private fun ArtistScreenContent(
     val context = LocalContext.current
     val uiState by artistViewModel.uiState.collectAsStateWithLifecycle()
     val appleState by artistViewModel.appleArtist.collectAsStateWithLifecycle()
+    val videoArtis by artistViewModel.videoArtis.collectAsStateWithLifecycle()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val view = LocalView.current
@@ -714,6 +717,22 @@ private fun ArtistScreenContent(
                             }
                         }
                     }
+                    when (val video = videoArtis) {
+                        VideoArtisState.Kosong -> Unit
+                        VideoArtisState.Memuat -> item(key = "artist_video_loading") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(Modifier.size(20.dp), color = Accent, strokeWidth = 2.dp)
+                            }
+                        }
+                        is VideoArtisState.Siap -> {
+                            bagianVideoArtis("artist_clips", "Video klip", video.klip, onPlaySong)
+                            bagianVideoArtis("artist_live", "Live konser", video.live, onPlaySong)
+                        }
+                    }
+
                     // ── Artis serupa ──
                     if (artist.similarArtists.isNotEmpty()) {
                         item(key = "similar_header") {
@@ -1302,6 +1321,60 @@ private fun ArtistTopBar(
                     .weight(1f)
                     .graphicsLayer { this.alpha = alpha }
             )
+        }
+    }
+}
+
+private fun LazyListScope.bagianVideoArtis(
+    kunci: String,
+    judul: String,
+    video: List<Song>,
+    onPlaySong: (Song, List<Song>) -> Unit
+) {
+    if (video.isEmpty()) return
+    item(key = "${kunci}_header") {
+        Spacer(modifier = Modifier.height(24.dp))
+        Text(
+            text = judul,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary
+            ),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+        )
+    }
+    item(key = "${kunci}_row") {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            items(video, key = { it.videoId ?: it.id }) { klip ->
+                Column(Modifier.width(160.dp).clip(RoundedCornerShape(12.dp)).clickable {
+                    onPlaySong(klip, video)
+                }) {
+                    ThumbnailArt(
+                        thumbnailUrl = klip.thumbnailUrl,
+                        contentDescription = "Sampul ${klip.title}",
+                        modifier = Modifier.fillMaxWidth().height(90.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = klip.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = klip.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }
