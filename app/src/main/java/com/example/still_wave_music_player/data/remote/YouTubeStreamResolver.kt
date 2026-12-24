@@ -30,6 +30,13 @@ data class ResolvedStream(
     val clientName: String = ""
 )
 
+data class PasanganVideo(
+    val video: ResolvedStream,
+    val audio: ResolvedStream,
+    val tinggi: Int,
+    val mime: String
+)
+
 /**
  * Pengambil alamat audio YouTube online menggunakan NewPipeExtractor dan mekanisme PoToken (BotGuard).
  */
@@ -43,6 +50,7 @@ object YouTubeStreamResolver {
         val resolved: ResolvedStream
     )
     private val videoCache = ConcurrentHashMap<String, VideoCacheEntry>()
+    private val pasanganCache = ConcurrentHashMap<String, PasanganVideo>()
     private var isInitialized = false
     private val initLock = Any()
 
@@ -118,6 +126,7 @@ object YouTubeStreamResolver {
         if (key != videoId) cache.remove(videoId)
         videoCache.remove("v:$videoId")
         if (key != videoId) videoCache.remove("v:$key")
+        pasanganCache.keys.removeAll { it.startsWith("p:$videoId:") || it.startsWith("p:$key:") }
         Log.d(TAG, "Cache di-invalidate untuk videoId=$videoId (key=$key, failedClient=$failedClient)")
     }
 
@@ -127,6 +136,7 @@ object YouTubeStreamResolver {
     fun clearCache() {
         cache.clear()
         videoCache.clear()
+        pasanganCache.clear()
     }
 
     /**
@@ -284,6 +294,84 @@ object YouTubeStreamResolver {
 
         Log.w(TAG, "VIDEO fallback audio alasan=$alasan")
         return resolve(videoId, pakaiAsli = true).also { logResolveVideo(videoId, it, null) }
+    }
+
+    @Synchronized
+    @Throws(IOException::class)
+    fun resolvePasangan(videoId: String, tinggiMaks: Int = TINGGI_VIDEO_BAWAAN): PasanganVideo {
+        val key = "p:$videoId:$tinggiMaks"
+        pasanganCache[key]?.let { cached ->
+            if (System.currentTimeMillis() < minOf(cached.video.expiresAtMs, cached.audio.expiresAtMs)) {
+                return cached
+            }
+            pasanganCache.remove(key, cached)
+        }
+
+        ensureInitialized()
+        val watchUrl = "https://www.youtube.com/watch?v=$videoId"
+        val streamInfo = try {
+            StreamInfo.getInfo(ServiceList.YouTube, watchUrl)
+        } catch (e: Exception) {
+            val msg = e.message ?: e.javaClass.simpleName
+            Log.e(TAG, "StreamInfo.getInfo error untuk videoId=$videoId: $msg")
+            val isBotCheckOrAuth = msg.contains("LOGIN_REQUIRED", ignoreCase = true) ||
+                    msg.contains("bot", ignoreCase = true) ||
+                    msg.contains("Sign in", ignoreCase = true) ||
+                    msg.contains("403", ignoreCase = true)
+            if (isBotCheckOrAuth) {
+                Log.e(TAG, "FAIL-FAST: Bot-check / LOGIN_REQUIRED terdeteksi. Menghentikan request tanpa retry.")
+                throw IOException("YouTube memblokir pemutaran (bot-check / LOGIN_REQUIRED): $msg", e)
+            }
+            throw if (e is IOException) e else IOException("Gagal mengekstrak video stream YouTube: $msg", e)
+        }
+
+        val kandidat = (streamInfo.videoOnlyStreams.orEmpty() +
+                streamInfo.videoStreams.orEmpty().filter { it.isVideoOnly() })
+            .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+            .map {
+                KandidatStreamVideo(
+                    url = it.content.orEmpty(),
+                    tinggi = it.height,
+                    itag = it.itag,
+                    mime = it.format?.mimeType.orEmpty(),
+                    bitrate = it.bitrate.toLong(),
+                    hanyaVideo = true
+                )
+            }
+        val tidakLayak = "tidak ada stream video-only yang layak"
+        val video = pilihVideoOnly(kandidat, tinggiMaks) ?: throw IOException(tidakLayak)
+        val audioStreams = streamInfo.audioStreams.orEmpty()
+        val audio = audioStreams.filter { it.averageBitrate > 0 }.maxByOrNull { it.averageBitrate }
+            ?: audioStreams.firstOrNull() ?: throw IOException(tidakLayak)
+        val audioUrl = audio.content?.takeIf { it.isNotBlank() }
+            ?: audio.getUrl()?.takeIf { it.isNotBlank() } ?: throw IOException(tidakLayak)
+
+        val pasangan = PasanganVideo(
+            video = resolvedPasangan(video.url, video.itag),
+            audio = resolvedPasangan(audioUrl, audio.itag),
+            tinggi = video.tinggi,
+            mime = video.mime
+        )
+        pasanganCache[key] = pasangan
+        Log.i(TAG, "VIDEO pasangan id=$videoId tinggi=${video.tinggi} itagV=${video.itag} " +
+                "mimeV=${video.mime} itagA=${audio.itag} fallback=tidak")
+        return pasangan
+    }
+
+    private fun resolvedPasangan(url: String, itag: Int): ResolvedStream {
+        val expireSec = Uri.parse(url).getQueryParameter("expire")?.toLongOrNull()
+        val expiresAtMs = if (expireSec != null) {
+            (expireSec * 1000L) - (5 * 60 * 1000L)
+        } else {
+            System.currentTimeMillis() + (5 * 3600 * 1000L)
+        }
+        return ResolvedStream(
+            url = url,
+            userAgent = DownloaderImpl.USER_AGENT,
+            expiresAtMs = expiresAtMs,
+            itag = itag,
+            clientName = "NEWPIPE_POTOKEN"
+        )
     }
 
     private fun logKandidatVideo(videoId: String, streamInfo: StreamInfo) {

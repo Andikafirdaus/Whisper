@@ -13,6 +13,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -20,10 +21,13 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.still_wave_music_player.MainActivity
+import com.example.still_wave_music_player.data.remote.PasanganVideo
+import com.example.still_wave_music_player.data.remote.ResolvedStream
 import com.example.still_wave_music_player.data.remote.YouTubeStreamResolver
 import com.example.still_wave_music_player.data.repository.AutoMixMode
 import com.example.still_wave_music_player.data.repository.SettingsRepository
@@ -39,6 +43,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeoutException
 
 /**
  * Service pemutaran audio latar belakang dan notifikasi berbasis Media3 MediaSessionService.
@@ -57,6 +65,7 @@ class MusicService : MediaSessionService() {
         private const val SPEED_EXPERIMENT_ENABLED: Boolean = false
         private const val SPEED_EXPERIMENT_VALUE: Float = 1.05f
         private const val BEAT_LOOP_ENABLED: Boolean = true
+        private val videoGagalIds = ConcurrentHashMap.newKeySet<String>()
     }
 
     private var mediaSession: MediaSession? = null
@@ -83,6 +92,7 @@ class MusicService : MediaSessionService() {
     @Volatile
     private var activePlayer: ExoPlayer? = null
     private var playerPrimer: ExoPlayer? = null
+    private lateinit var sumberMediaUtama: MediaSource.Factory
     private lateinit var sessionListener: Player.Listener
     private lateinit var settingsRepository: SettingsRepository
     private val jedaMulaiEstimator = JedaMulaiEstimator(BEAT_ALIGN_LATENCY_COMP_MS)
@@ -262,10 +272,41 @@ class MusicService : MediaSessionService() {
             }
         )
 
+        fun sumberPasangan(pilihStream: (PasanganVideo) -> ResolvedStream): DataSource.Factory =
+            ResolvingDataSource.Factory(defaultDataSourceFactory, object : ResolvingDataSource.Resolver {
+                override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
+                    val uri = dataSpec.uri
+                    if (uri.scheme != "ytm") return dataSpec
+                    val videoId = uri.host?.takeIf { it.isNotBlank() }
+                        ?: uri.path?.trimStart('/')?.takeIf { it.isNotBlank() }
+                        ?: ""
+                    val resolved = try {
+                        pilihStream(YouTubeStreamResolver.resolvePasangan(videoId))
+                    } catch (e: Exception) {
+                        val shortMsg = e.message ?: e.javaClass.simpleName
+                        Log.e("MusikPlayer", "resolver gagal: $shortMsg")
+                        if (e is IOException) throw e else throw IOException(shortMsg, e)
+                    }
+                    lastResolvedClient = resolved.clientName
+                    val cleanUserAgent = resolved.userAgent.replace(" gzip", "").trim()
+                    val mediaHeaders = mapOf("User-Agent" to cleanUserAgent)
+                    httpDataSourceFactory.setUserAgent(cleanUserAgent)
+                    httpDataSourceFactory.setDefaultRequestProperties(mediaHeaders)
+                    return dataSpec.withUri(Uri.parse(resolved.url))
+                        .withAdditionalHeaders(mediaHeaders)
+                }
+            })
+
         val mediaSourceFactory = DefaultMediaSourceFactory(resolvingDataSourceFactory)
+        sumberMediaUtama = SumberMediaYtm(
+            mediaSourceFactory,
+            dataSourceFactoryVideo = sumberPasangan(PasanganVideo::video),
+            dataSourceFactoryAudio = sumberPasangan(PasanganVideo::audio),
+            videoGagalIds = videoGagalIds
+        )
 
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(mediaSourceFactory)
+            .setMediaSourceFactory(sumberMediaUtama)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -561,9 +602,13 @@ class MusicService : MediaSessionService() {
 
             var cause: Throwable? = error.cause
             var isHttpExpireOrForbidden = false
+            var jaringanMurni = false
             var httpCode = 0
 
             while (cause != null) {
+                if (cause is UnknownHostException || cause is SocketTimeoutException || cause is TimeoutException) {
+                    jaringanMurni = true
+                }
                 if (cause is HttpDataSource.InvalidResponseCodeException) {
                     httpCode = cause.responseCode
                     if (httpCode == 403 || httpCode == 410) {
@@ -597,6 +642,22 @@ class MusicService : MediaSessionService() {
                 return
             }
 
+            if (currentItem != null && PenandaYtm.adalahVideo(uri?.toString()) && videoId.isNotBlank() &&
+                !isHttpExpireOrForbidden && !jaringanMurni && kodeCadanganVideo(error.errorCode) &&
+                player.currentMediaItemIndex in 0 until player.mediaItemCount && videoGagalIds.add(videoId)
+            ) {
+                val index = player.currentMediaItemIndex
+                val posisi = player.currentPosition.coerceAtLeast(0L)
+                YouTubeStreamResolver.invalidate(videoId)
+                Log.w("MusikPlayer", "VIDEO gabung gagal id=$videoId kode=$errorCodeName -> audio")
+                // replaceMediaItem dengan item identik dapat memakai ulang sumber yang gagal.
+                player.addMediaSource(index + 1, sumberMediaUtama.createMediaSource(currentItem))
+                player.removeMediaItem(index)
+                player.seekTo(index, posisi)
+                player.prepare()
+                return
+            }
+
             isFadingOut = false
             isFadingIn = false
             crossfadeJob?.cancel()
@@ -615,6 +676,17 @@ class MusicService : MediaSessionService() {
         }
         }
         return listener
+    }
+
+    private fun kodeCadanganVideo(kode: Int): Boolean = when (kode) {
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> true
+        else -> false
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
