@@ -11,6 +11,7 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.VideoStream
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
@@ -243,6 +244,8 @@ object YouTubeStreamResolver {
                 throw if (e is IOException) e else IOException("Gagal mengekstrak video stream YouTube: $msg", e)
             }
 
+            logKandidatVideo(videoId, streamInfo)
+
             val kandidat = streamInfo.videoStreams.orEmpty()
                 .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
                 .map {
@@ -281,6 +284,28 @@ object YouTubeStreamResolver {
 
         Log.w(TAG, "VIDEO fallback audio alasan=$alasan")
         return resolve(videoId, pakaiAsli = true).also { logResolveVideo(videoId, it, null) }
+    }
+
+    private fun logKandidatVideo(videoId: String, streamInfo: StreamInfo) {
+        try {
+            fun baris(stream: VideoStream, jenis: String) = BarisStream(
+                jenis = jenis,
+                itag = stream.itag,
+                tinggi = stream.height,
+                mime = stream.format?.mimeType.orEmpty(),
+                bitrate = stream.bitrate.toLong(),
+                metode = stream.deliveryMethod.name
+            )
+
+            val daftar = streamInfo.videoStreams.orEmpty().map { stream ->
+                baris(stream, if (stream.isVideoOnly()) "hanyaVideo" else "gabungan")
+            } + streamInfo.videoOnlyStreams.orEmpty().map { baris(it, "hanyaVideo") }
+
+            Log.i(TAG, ringkasan(videoId, daftar, streamInfo.audioStreams.orEmpty().size))
+            barisDetail(videoId, daftar).forEach { Log.i(TAG, it) }
+        } catch (_: Exception) {
+            // Diagnostik tidak boleh mengubah hasil resolve, termasuk saat Log.i gagal.
+        }
     }
 
     private fun logResolveVideo(videoId: String, resolved: ResolvedStream, kandidat: KandidatStreamVideo?) {
