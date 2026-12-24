@@ -231,10 +231,11 @@ class MusicService : MediaSessionService() {
 
                         val resolved = try {
                             val uriTeks = uri.toString()
-                            YouTubeStreamResolver.resolve(
-                                videoId,
-                                pakaiAsli = PenandaYtm.pakaiAsli(uriTeks) || PenandaYtm.adalahVideo(uriTeks)
-                            )
+                            if (PenandaYtm.adalahVideo(uriTeks)) {
+                                YouTubeStreamResolver.resolveVideo(videoId)
+                            } else {
+                                YouTubeStreamResolver.resolve(videoId, pakaiAsli = PenandaYtm.pakaiAsli(uriTeks))
+                            }
                         } catch (e: Exception) {
                             val shortMsg = e.message ?: e.javaClass.simpleName
                             Log.e("MusikPlayer", "resolver gagal: $shortMsg")
@@ -786,8 +787,14 @@ class MusicService : MediaSessionService() {
             }
         }
 
+        val idPrefetchAudio = calonPrefetch
+            .filterNot { (_, index) -> itemAdalahVideo(player, index) }
+            .map { it.first }
+            .distinct()
+        if (idPrefetchAudio.isEmpty()) return
+
         prefetchJob = serviceScope.launch(Dispatchers.IO) {
-            for (videoId in videoIds) {
+            for (videoId in idPrefetchAudio) {
                 if (!isActive) break
                 if (YouTubeStreamResolver.getCached(videoId) != null) continue
                 try {
