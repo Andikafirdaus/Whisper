@@ -3,7 +3,9 @@ package com.example.still_wave_music_player.together
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import com.example.still_wave_music_player.data.model.JenisLagu
 import com.example.still_wave_music_player.data.model.Song
+import com.example.still_wave_music_player.playback.PenandaYtm
 
 /**
  * State pemutaran sinkronisasi ruang (Listening Together).
@@ -77,7 +79,9 @@ fun createOnlineMediaItem(
     title: String,
     artist: String,
     album: String? = null,
-    thumbnailUrl: String? = null
+    thumbnailUrl: String? = null,
+    jenisVideo: Boolean = false,
+    pakaiAsli: Boolean = false
 ): MediaItem {
     val metaBuilder = MediaMetadata.Builder()
         .setTitle(title)
@@ -90,7 +94,7 @@ fun createOnlineMediaItem(
         metaBuilder.setArtworkUri(Uri.parse(thumbnailUrl))
     }
 
-    val onlineUri = Uri.parse("ytm://$videoId")
+    val onlineUri = Uri.parse(PenandaYtm.bangunUri(videoId, asli = pakaiAsli, video = jenisVideo))
     return MediaItem.Builder()
         .setMediaId(videoId)
         .setUri(onlineUri)
@@ -103,14 +107,16 @@ fun createOnlineMediaItem(
         .build()
 }
 
-fun createOnlineMediaItem(song: Song): MediaItem {
+fun createOnlineMediaItem(song: Song, pakaiAsli: Boolean = false): MediaItem {
     val vId = song.videoId?.takeIf { it.isNotBlank() } ?: song.id.removePrefix("yt_")
     return createOnlineMediaItem(
         videoId = vId,
         title = song.title,
         artist = song.artist,
         album = song.album,
-        thumbnailUrl = song.thumbnailUrl
+        thumbnailUrl = song.thumbnailUrl,
+        jenisVideo = song.jenis == JenisLagu.VIDEO,
+        pakaiAsli = pakaiAsli
     )
 }
 

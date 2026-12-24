@@ -230,7 +230,11 @@ class MusicService : MediaSessionService() {
                         Log.d("MusikPlayer", "resolver dipanggil videoId=$videoId")
 
                         val resolved = try {
-                            YouTubeStreamResolver.resolve(videoId, pakaiAsli = uri.getQueryParameter("asli") == "1")
+                            val uriTeks = uri.toString()
+                            YouTubeStreamResolver.resolve(
+                                videoId,
+                                pakaiAsli = PenandaYtm.pakaiAsli(uriTeks) || PenandaYtm.adalahVideo(uriTeks)
+                            )
                         } catch (e: Exception) {
                             val shortMsg = e.message ?: e.javaClass.simpleName
                             Log.e("MusikPlayer", "resolver gagal: $shortMsg")
@@ -684,13 +688,16 @@ class MusicService : MediaSessionService() {
 
         if (nextIndexes.isEmpty()) return
 
-        val videoIds = nextIndexes.mapNotNull { index ->
+        val calonPrefetch = nextIndexes.mapNotNull { index ->
             val item = player.getMediaItemAt(index)
             val uri = item.requestMetadata.mediaUri ?: item.localConfiguration?.uri
             if (uri?.scheme != "ytm") return@mapNotNull null
-            uri.host?.takeIf { it.isNotBlank() }
+            val id = uri.host?.takeIf { it.isNotBlank() }
                 ?: uri.path?.trimStart('/')?.takeIf { it.isNotBlank() }
-        }.distinct()
+                ?: return@mapNotNull null
+            id to index
+        }
+        val videoIds = calonPrefetch.map { it.first }.distinct()
 
         if (videoIds.isEmpty()) return
 
@@ -704,7 +711,8 @@ class MusicService : MediaSessionService() {
         // analisis diizinkan, Auto Mix aktif, bukan Listening Together.
         // Urutan: lagu saat ini DULU, baru lagu berikutnya.
         // Jika ada job aktif, request masuk antrean (tidak membatalkan job lama).
-        if (settingsRepository.autoMixEnabled.value && !ListenTogetherManager.isConnected()) {
+        if (settingsRepository.autoMixEnabled.value && !ListenTogetherManager.isConnected() &&
+            !itemAdalahVideo(player, player.currentMediaItemIndex)) {
             val currentVideoId = player.currentMediaItem?.mediaId?.let { id ->
                 val uri = player.currentMediaItem?.requestMetadata?.mediaUri
                     ?: player.currentMediaItem?.localConfiguration?.uri
@@ -753,8 +761,9 @@ class MusicService : MediaSessionService() {
         // SPIKE-A: ukur kelayakan unduh+decode hanya untuk lagu berikutnya saja
         // (online, Auto Mix aktif, bukan Listening Together).
         if (settingsRepository.autoMixEnabled.value && !ListenTogetherManager.isConnected()) {
-            val nextVideoId = videoIds.firstOrNull()
-            if (nextVideoId != null) {
+            val calon = calonPrefetch.firstOrNull()
+            if (calon != null && !itemAdalahVideo(player, calon.second)) {
+                val nextVideoId = calon.first
                 // Snapshot sisa lagu diambil aman lewat player aktif (main-thread di pemicu),
                 // bukan akses ExoPlayer langsung dari thread IO.
                 val remainingSecondsProvider: () -> Double = {
@@ -855,10 +864,14 @@ class MusicService : MediaSessionService() {
                     position
                 )
                 val nextExists = player.hasNextMediaItem()
+                // Lewati blend dan kedua jalur fade untuk transisi yang melibatkan video.
+                if (!bolehBlendUntukJenis(player)) continue
 
                 // Jalur blend Auto Mix: bila diizinkan, fade lama TIDAK boleh
                 // mendahului — biarkan prepareAutoMixStandby yang memutuskan mulai.
                 if (autoMixBlendAllowed() && nextExists) {
+                    // Standby memakai indeks fisik, bukan indeks shuffle/repeat.
+                    if (itemAdalahVideo(player, player.currentMediaItemIndex + 1)) continue
                     val mediaId = player.currentMediaItem?.mediaId
                     if (mediaId != legacyFadeSkippedMediaId) {
                         legacyFadeSkippedMediaId = mediaId
@@ -907,6 +920,23 @@ class MusicService : MediaSessionService() {
             basicRequirementsMet = basicBlendOk,
             saklarPenuh = settingsRepository.autoMixPenuh.value
         )
+    }
+
+    /**
+     * Auto Mix tidak berjalan untuk video: hanya boleh jika item sekarang
+     * dan item berikutnya keduanya BUKAN video (penanda "video=1" di URI MediaItem).
+     */
+    private fun bolehBlendUntukJenis(player: ExoPlayer): Boolean =
+        bolehBlendUntukJenis(
+            itemAdalahVideo(player, player.currentMediaItemIndex),
+            itemAdalahVideo(player, player.nextMediaItemIndex)
+        )
+
+    private fun itemAdalahVideo(player: ExoPlayer, index: Int): Boolean {
+        val item = if (index in 0 until player.mediaItemCount) player.getMediaItemAt(index) else null
+        val uri = item?.requestMetadata?.mediaUri?.toString()
+            ?: item?.localConfiguration?.uri?.toString()
+        return PenandaYtm.adalahVideo(uri)
     }
 
     private fun logAutoMixPenuh(saklarPenuh: Boolean) {

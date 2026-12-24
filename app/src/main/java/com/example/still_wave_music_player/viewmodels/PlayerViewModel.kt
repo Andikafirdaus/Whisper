@@ -31,9 +31,11 @@ import com.example.still_wave_music_player.data.repository.PencocokVersiLagu
 import com.example.still_wave_music_player.data.repository.SettingsRepository
 import com.example.still_wave_music_player.data.repository.ThemeMode
 import com.example.still_wave_music_player.data.repository.VersiLaguPeta
+import com.example.still_wave_music_player.data.repository.JenisVideoPeta
 import com.example.still_wave_music_player.data.repository.jenisPerluDipetakan
 import com.example.still_wave_music_player.playback.AutoMixAnalysisSpike
 import com.example.still_wave_music_player.playback.MusicService
+import com.example.still_wave_music_player.playback.PenandaYtm
 import com.example.still_wave_music_player.playback.SleepTimerManager // TAMBAHAN IMPORT
 import com.example.still_wave_music_player.playback.SleepTimerState // TAMBAHAN IMPORT
 import com.example.still_wave_music_player.together.ListenTogetherManager
@@ -196,8 +198,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var lastFailedMediaIdToast: String? = null
 
     private fun pakaiIdAsli(item: MediaItem?): Boolean =
-        item?.requestMetadata?.mediaUri?.takeIf { it.scheme == "ytm" && it.isHierarchical }
-            ?.getQueryParameter("asli") == "1"
+        PenandaYtm.pakaiAsli(item?.requestMetadata?.mediaUri?.toString())
 
     private fun loadLyricsForSong(song: Song?, pakaiAsli: Boolean = false) {
         if (song == null) {
@@ -485,7 +486,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val initialIndex = playableSongs.indexOfFirst {
             (!song.videoId.isNullOrBlank() && it.videoId == song.videoId) || it.id == song.id
         }.coerceAtLeast(0)
-        val target = playableSongs[initialIndex]
+
+        // Normalisasi jenis SEBELUM pemetaan versi lagu: klip video yang
+        // pernah dicatat (tab Video / favorit) tidak dipetakan ke versi lagu.
+        val antrean = playableSongs.map { lagu ->
+            val id = lagu.videoId ?: return@map lagu
+            when (lagu.jenis) {
+                JenisLagu.VIDEO -> lagu.also { jenisVideoPeta.catat(id) }
+                JenisLagu.TAK_DIKETAHUI ->
+                    if (jenisVideoPeta.adalah(id)) lagu.copy(jenis = JenisLagu.VIDEO) else lagu
+                JenisLagu.LAGU -> lagu
+            }
+        }
+        val target = antrean[initialIndex]
         val isSingleOnline = (daftar.isEmpty() || daftar.size == 1) && !song.videoId.isNullOrBlank()
 
         versiLaguJob = viewModelScope.launch {
@@ -493,12 +506,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val pencarian = if (idPerluDipetakan(target) != null) async { petakanVersiLagu(target) } else null
             val pakaiAsli = pencarian != null && withTimeoutOrNull(2_500L) { pencarian.await() } == null
             if (currentGen != queueGeneration) return@launch
-            mulaiPutar(song, playableSongs, initialIndex, source, isSingleOnline, currentGen, pakaiAsli)
+            mulaiPutar(song, antrean, initialIndex, source, isSingleOnline, currentGen, pakaiAsli)
             pencarian?.await()
-            playableSongs.asSequence().drop(initialIndex + 1).take(20).forEach { petakanVersiLagu(it) }
+            antrean.asSequence().drop(initialIndex + 1).take(20).forEach { petakanVersiLagu(it) }
         }
     }
 
+    private val jenisVideoPeta by lazy { JenisVideoPeta.getInstance(getApplication()) }
     private val versiLaguPeta = VersiLaguPeta.getInstance(application)
     private val kunciPemetaan = Mutex()
     private var versiLaguJob: Job? = null
@@ -608,13 +622,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun createMediaItem(s: Song, pakaiAsli: Boolean = false): MediaItem {
         return if (!s.videoId.isNullOrEmpty() && s.contentUri.isNullOrEmpty()) {
-            val item = createOnlineMediaItem(s)
-            if (!pakaiAsli) item else {
-                val uri = Uri.parse("ytm://${s.videoId}?asli=1")
-                item.buildUpon().setUri(uri)
-                    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
-                    .build()
-            }
+            createOnlineMediaItem(s, pakaiAsli = pakaiAsli)
         } else {
             val localUri = Uri.parse(s.contentUri ?: "")
             MediaItem.Builder()
