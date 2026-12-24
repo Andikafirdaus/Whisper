@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentName
 import android.net.Uri
 import android.util.Log
+import android.view.SurfaceView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -13,6 +14,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.example.still_wave_music_player.data.local.AppDatabase
@@ -85,7 +88,11 @@ data class PlayerUiState(
     val isShuffle: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val isBuffering: Boolean = false,
-    val isRadioQueue: Boolean = false
+    val isRadioQueue: Boolean = false,
+    val itemVideo: Boolean = false,
+    val punyaTrackVideo: Boolean = false,
+    val lebarVideo: Int = 0,
+    val tinggiVideo: Int = 0
 )
 
 /**
@@ -218,7 +225,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun adalahItemVideo(item: MediaItem?): Boolean =
+        PenandaYtm.adalahVideo((item?.requestMetadata?.mediaUri ?: item?.localConfiguration?.uri)?.toString())
+
     private val playerListener = object : Player.Listener {
+        override fun onTracksChanged(tracks: Tracks) {
+            _uiState.update { it.copy(punyaTrackVideo = tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) }
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            _uiState.update { it.copy(lebarVideo = videoSize.width, tinggiVideo = videoSize.height) }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _uiState.update { it.copy(isPlaying = isPlaying) }
         }
@@ -255,7 +273,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     currentSong = matchedSong,
                     progress = 0f,
                     currentPositionMs = 0L,
-                    isBuffering = false
+                    isBuffering = false,
+                    itemVideo = adalahItemVideo(mediaItem),
+                    punyaTrackVideo = mediaController?.currentTracks?.isTypeSelected(C.TRACK_TYPE_VIDEO) == true,
+                    lebarVideo = mediaController?.videoSize?.width ?: 0,
+                    tinggiVideo = mediaController?.videoSize?.height ?: 0
                 )
             }
 
@@ -361,6 +383,34 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun pasangLayarVideo(view: SurfaceView) = withController { controller ->
+        if (controller.isCommandAvailable(Player.COMMAND_SET_VIDEO_SURFACE)) {
+            controller.setVideoSurfaceView(view)
+        } else {
+            Log.w("MusikPlayer", "VIDEO surface tidak tersedia")
+        }
+    }
+
+    fun lepasLayarVideo(view: SurfaceView) = withController { controller ->
+        if (controller.isCommandAvailable(Player.COMMAND_SET_VIDEO_SURFACE)) {
+            controller.clearVideoSurfaceView(view)
+        } else {
+            Log.w("MusikPlayer", "VIDEO surface tidak tersedia")
+        }
+    }
+
+    fun matikanVideo(nonaktif: Boolean) = withController { controller ->
+        if (controller.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS)) {
+            controller.trackSelectionParameters = controller.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, nonaktif)
+                .build()
+            val pesan = if (nonaktif) "VIDEO track dimatikan (latar belakang)" else "VIDEO track dipulihkan"
+            Log.d("MusikPlayer", pesan)
+        } else {
+            Log.w("MusikPlayer", "VIDEO pengaturan track tidak tersedia")
+        }
+    }
+
     private fun syncStateFromPlayer(controller: MediaController) {
         val currentItem = controller.currentMediaItem
         val currentMediaId = currentItem?.mediaId
@@ -396,7 +446,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 isPlaying = controller.isPlaying,
                 isShuffle = controller.shuffleModeEnabled,
                 repeatMode = repeatMode,
-                isBuffering = controller.playbackState == Player.STATE_BUFFERING
+                isBuffering = controller.playbackState == Player.STATE_BUFFERING,
+                itemVideo = adalahItemVideo(currentItem),
+                punyaTrackVideo = controller.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO),
+                lebarVideo = controller.videoSize.width,
+                tinggiVideo = controller.videoSize.height
             )
         }
     }

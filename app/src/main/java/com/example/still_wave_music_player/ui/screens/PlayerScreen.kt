@@ -1,13 +1,20 @@
 package com.example.still_wave_music_player.ui.screens
 
+import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.Build
 import android.util.Log
+import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -105,6 +112,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -126,6 +138,8 @@ import com.example.still_wave_music_player.ui.components.AppIcons
 import com.example.still_wave_music_player.ui.components.ListenTogetherSheet
 import com.example.still_wave_music_player.ui.components.QueueContent
 import com.example.still_wave_music_player.ui.components.QueueSheet
+import com.example.still_wave_music_player.ui.player.rasioVideo
+import com.example.still_wave_music_player.ui.player.tampilkanVideo
 import com.example.still_wave_music_player.ui.theme.Accent
 import com.example.still_wave_music_player.ui.theme.Background
 import com.example.still_wave_music_player.ui.theme.DarkAppColors
@@ -170,6 +184,12 @@ fun PlayerScreen(
     queue: List<Song> = emptyList(),
     isRadioQueue: Boolean = false,
     animationsEnabled: Boolean = true,
+    itemVideo: Boolean,
+    punyaTrackVideo: Boolean,
+    lebarVideo: Int,
+    tinggiVideo: Int,
+    onPasangLayarVideo: (SurfaceView) -> Unit,
+    onLepasLayarVideo: (SurfaceView) -> Unit,
     expansion: () -> Float = { 1f },
     onClose: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -189,8 +209,15 @@ fun PlayerScreen(
     modifier: Modifier = Modifier
 ) {
     CompositionLocalProvider(LocalAppColors provides DarkAppColors) {
+        val videoTampil = tampilkanVideo(itemVideo, punyaTrackVideo)
+        val rasio = rasioVideo(lebarVideo, tinggiVideo)
+        var layarPenuh by rememberSaveable { mutableStateOf(false) }
+        val overlayVideoAktif = layarPenuh && videoTampil
+        LaunchedEffect(videoTampil) {
+            if (!videoTampil) layarPenuh = false
+        }
         BackHandler(enabled = true) {
-            onClose()
+            if (layarPenuh) layarPenuh = false else onClose()
         }
 
         var showLyrics by rememberSaveable { mutableStateOf(false) }
@@ -437,7 +464,23 @@ fun PlayerScreen(
 
             // 1. Sampul besar full-bleed: menyentuh tepi kiri/kanan dan menembus status bar,
             //    dengan tepi bawah yang melebur ke latar blur (tanpa garis potong).
-            if (coverVisible) {
+            if (videoTampil && !layarPenuh) {
+                if (!showLyrics && !showQueue && expansion() >= 0.99f) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(maxWidth),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(Modifier.aspectRatio(rasio)) {
+                            PermukaanVideo(rasio, onPasangLayarVideo, onLepasLayarVideo)
+                            IkonLayarPenuh(
+                                keluar = false,
+                                onClick = { layarPenuh = true },
+                                modifier = Modifier.align(Alignment.BottomEnd)
+                            )
+                        }
+                    }
+                }
+            } else if (coverVisible && !layarPenuh) {
                 Box(
                     modifier = Modifier
                         .offset {
@@ -687,10 +730,158 @@ fun PlayerScreen(
             }
         }
 
+        if (overlayVideoAktif) {
+            VideoLayarPenuh(
+                rasio = rasio,
+                isPlaying = isPlaying,
+                progress = progress,
+                onTogglePlayPause = onTogglePlayPause,
+                onSeek = onSeek,
+                onPasang = onPasangLayarVideo,
+                onLepas = onLepasLayarVideo,
+                onClose = { layarPenuh = false }
+            )
+        }
+
         if (showTogetherSheet) {
             ListenTogetherSheet(
                 onDismiss = { showTogetherSheet = false }
             )
+        }
+    }
+}
+
+private tailrec fun Context.aktivitasVideo(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.aktivitasVideo()
+    else -> null
+}
+
+@Composable
+private fun VideoLayarPenuh(
+    rasio: Float,
+    isPlaying: Boolean,
+    progress: Float,
+    onTogglePlayPause: () -> Unit,
+    onSeek: (Float) -> Unit,
+    onPasang: (SurfaceView) -> Unit,
+    onLepas: (SurfaceView) -> Unit,
+    onClose: () -> Unit
+) {
+    val activity = LocalContext.current.aktivitasVideo()
+    DisposableEffect(activity) {
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        BackHandler(onBack = onClose)
+        val view = LocalView.current
+        val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+        DisposableEffect(activity, dialogWindow) {
+            val bars = WindowInsetsCompat.Type.systemBars()
+            val controllers = listOfNotNull(activity?.window, dialogWindow).map { window ->
+                WindowInsetsControllerCompat(window, window.decorView)
+            }
+            val previousBehaviors = controllers.map { it.systemBarsBehavior }
+            controllers.forEach {
+                it.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                it.hide(bars)
+            }
+            onDispose {
+                controllers.zip(previousBehaviors).forEach { (controller, behavior) ->
+                    controller.systemBarsBehavior = behavior
+                    controller.show(bars)
+                }
+            }
+        }
+
+        var kontrolTampil by remember { mutableStateOf(true) }
+        var interaksi by remember { mutableIntStateOf(0) }
+        var progresGeser by remember { mutableStateOf<Float?>(null) }
+        LaunchedEffect(kontrolTampil, interaksi, progresGeser != null) {
+            if (kontrolTampil && progresGeser == null) {
+                delay(3000)
+                kontrolTampil = false
+            }
+        }
+
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            PermukaanVideo(rasio, onPasang, onLepas)
+            Box(
+                Modifier.matchParentSize().clickable(
+                    onClickLabel = if (kontrolTampil) "Sembunyikan kontrol" else "Tampilkan kontrol"
+                ) { kontrolTampil = !kontrolTampil }
+            )
+            if (kontrolTampil) {
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.65f))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { interaksi++; onTogglePlayPause() }) {
+                        Icon(
+                            if (isPlaying) AppIcons.Pause else AppIcons.Play,
+                            contentDescription = if (isPlaying) "Jeda" else "Putar",
+                            tint = Color.White
+                        )
+                    }
+                    Slider(
+                        value = progresGeser ?: progress.coerceIn(0f, 1f),
+                        onValueChange = { progresGeser = it },
+                        onValueChangeFinished = {
+                            progresGeser?.let(onSeek)
+                            progresGeser = null
+                            interaksi++
+                        },
+                        modifier = Modifier.weight(1f).semantics { contentDescription = "Progres pemutaran" }
+                    )
+                    IkonLayarPenuh(keluar = true, onClick = onClose)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermukaanVideo(
+    rasio: Float,
+    onPasang: (SurfaceView) -> Unit,
+    onLepas: (SurfaceView) -> Unit
+) {
+    val context = LocalContext.current
+    val surface = remember(context) { SurfaceView(context) }
+    val lepasTerbaru by androidx.compose.runtime.rememberUpdatedState(onLepas)
+    AndroidView(factory = { surface }, modifier = Modifier.aspectRatio(rasio))
+    DisposableEffect(surface) {
+        onPasang(surface)
+        onDispose { lepasTerbaru(surface) }
+    }
+}
+
+@Composable
+private fun IkonLayarPenuh(keluar: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = if (keluar) "Keluar layar penuh" else "Layar penuh"
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.semantics { contentDescription = label }
+    ) {
+        Canvas(Modifier.size(24.dp)) {
+            val tepi = size.width * if (keluar) 0.39f else 0.15f
+            val panjang = size.width * 0.24f
+            val arah = if (keluar) -1 else 1
+            for (x in listOf(1, -1)) for (y in listOf(1, -1)) {
+                val sudut = Offset(
+                    if (x == 1) tepi else size.width - tepi,
+                    if (y == 1) tepi else size.height - tepi
+                )
+                drawLine(Color.White, sudut, sudut + Offset(x * arah * panjang, 0f), 2.dp.toPx())
+                drawLine(Color.White, sudut, sudut + Offset(0f, y * arah * panjang), 2.dp.toPx())
+            }
         }
     }
 }

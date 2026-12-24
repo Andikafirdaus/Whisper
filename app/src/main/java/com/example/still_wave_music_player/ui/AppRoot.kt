@@ -43,6 +43,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -149,6 +153,19 @@ fun AppRoot(
         Screen.Together.route,
         Screen.Cari.route
     )
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, playerViewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> playerViewModel.matikanVideo(true)
+                Lifecycle.Event.ON_START -> playerViewModel.matikanVideo(false)
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val lyricsState by playerViewModel.lyricsState.collectAsStateWithLifecycle()
@@ -1074,6 +1091,12 @@ fun PlayerScreenContents(
             queue = playerState.queue,
             isRadioQueue = playerState.isRadioQueue,
             animationsEnabled = animationsEnabled,
+            itemVideo = playerState.itemVideo,
+            punyaTrackVideo = playerState.punyaTrackVideo,
+            lebarVideo = playerState.lebarVideo,
+            tinggiVideo = playerState.tinggiVideo,
+            onPasangLayarVideo = playerViewModel::pasangLayarVideo,
+            onLepasLayarVideo = playerViewModel::lepasLayarVideo,
             expansion = expansion,
             onClose = onPlayerClose,
             onTogglePlayPause = {
