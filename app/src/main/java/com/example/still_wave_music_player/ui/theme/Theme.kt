@@ -12,10 +12,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 /**
- * Tema utama aplikasi Still Wave dengan dukungan tema Gelap dan Terang.
+ * Tema utama aplikasi Whisper dengan dukungan tema Gelap dan Terang.
  */
 @Composable
-fun StillwavemusicplayerTheme(
+fun WhisperTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {

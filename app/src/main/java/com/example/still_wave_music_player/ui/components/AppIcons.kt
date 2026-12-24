@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
- * Koleksi ImageVector kustom untuk seluruh ikon aplikasi Still Wave.
+ * Koleksi ImageVector kustom untuk seluruh ikon aplikasi Whisper.
  * Dibuat secara mandiri tanpa membutuhkan dependensi material-icons tambahan.
  */
 object AppIcons {

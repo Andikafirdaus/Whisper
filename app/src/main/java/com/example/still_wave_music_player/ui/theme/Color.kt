@@ -6,7 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * Data class penyimpan token warna aplikasi Still Wave.
+ * Data class penyimpan token warna aplikasi Whisper.
  */
 data class AppColors(
     val background: Color,

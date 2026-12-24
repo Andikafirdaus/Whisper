@@ -1,1 +1,1 @@
-# Aturan ProGuard untuk Still Wave
+# Aturan ProGuard untuk Whisper

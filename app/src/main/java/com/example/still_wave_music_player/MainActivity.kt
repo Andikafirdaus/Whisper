@@ -7,10 +7,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.example.still_wave_music_player.ui.AppRoot
-import com.example.still_wave_music_player.ui.theme.StillwavemusicplayerTheme
+import com.example.still_wave_music_player.ui.theme.WhisperTheme
 
 /**
- * Entry point utama aplikasi Still Wave.
+ * Entry point utama aplikasi Whisper.
  * Mengaktifkan tampilan edge-to-edge dengan bilah sistem transparan
  * serta dukungan mode tema Gelap, Terang, dan Ikuti Sistem.
  */
@@ -22,8 +22,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         )
         setContent {
-            // Still Wave memakai tema gelap sebagai identitas visual tetap.
-            StillwavemusicplayerTheme(darkTheme = true) {
+            // Whisper memakai tema gelap sebagai identitas visual tetap.
+            WhisperTheme(darkTheme = true) {
                 AppRoot()
             }
         }

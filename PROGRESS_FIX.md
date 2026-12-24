@@ -1,4 +1,4 @@
-# PROGRESS REKAYASA STILL WAVE
+# PROGRESS REKAYASA Whisper
 
 ## Tugas A. Halaman Pencarian Ala YouTube/Spotify
 - **Status Build**: `BUILD SUCCESSFUL in 40s` (perintah `./gradlew.bat assembleDebug` berhasil).

@@ -7,7 +7,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * Tipografi Still Wave sesuai panduan desain Tahap 2.2a:
+ * Tipografi Whisper sesuai panduan desain Tahap 2.2a:
  * - Judul besar: 30sp bold
  * - Judul bagian: 20sp semibold
  * - Isi: 15sp normal

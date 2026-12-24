@@ -94,7 +94,7 @@ fun PermissionPrompt(
             text = if (isDenied) {
                 "Aplikasi tidak dapat membaca lagu tanpa izin akses penyimpanan. Buka pengaturan aplikasi untuk memberikan izin."
             } else {
-                "Still Wave membutuhkan izin membaca penyimpanan audio agar dapat memindai dan memutar koleksi musik di perangkatmu."
+                "Whisper membutuhkan izin membaca penyimpanan audio agar dapat memindai dan memutar koleksi musik di perangkatmu."
             },
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 15.sp,

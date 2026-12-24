@@ -34,7 +34,7 @@ object LyricsOvhApi {
                 requestMethod = "GET"
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
-                setRequestProperty("User-Agent", "StillWavePlayer/1.0")
+                setRequestProperty("User-Agent", "WhisperPlayer/1.0")
             }
 
             val responseCode = conn.responseCode

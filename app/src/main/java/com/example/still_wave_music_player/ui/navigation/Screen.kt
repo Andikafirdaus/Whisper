@@ -1,7 +1,7 @@
 package com.example.still_wave_music_player.ui.navigation
 
 /**
- * Representasi rute navigasi aplikasi Still Wave.
+ * Representasi rute navigasi aplikasi Whisper.
  */
 sealed class Screen(val route: String, val title: String) {
     data object Beranda : Screen("beranda", "Beranda")

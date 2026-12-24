@@ -11,7 +11,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.still_wave_music_player"
+        applicationId = "com.example.whisper"
         minSdk = 26
         targetSdk = 37
         versionCode = 3

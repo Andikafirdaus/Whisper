@@ -128,7 +128,7 @@ fun CreditScreen(
 
         // Footer
         Text(
-            text = "Still Wave Music Player",
+            text = "Whisper",
             style = MaterialTheme.typography.bodySmall.copy(
                 fontSize = 12.sp,
                 color = TextMuted

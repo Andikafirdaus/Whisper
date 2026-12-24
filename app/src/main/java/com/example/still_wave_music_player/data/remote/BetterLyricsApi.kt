@@ -8,7 +8,7 @@ import java.net.URL
 
 object BetterLyricsApi {
     private const val ENDPOINT = "https://lyrics-api.boidu.dev/getLyrics"
-    private const val USER_AGENT = "StillWavePlayer/1.0 (https://github.com/bitchord)"
+    private const val USER_AGENT = "WhisperPlayer/1.0 (https://github.com/bitchord)"
 
     suspend fun fetch(title: String, artist: String, album: String?, durationMs: Long): Result<List<LyricLine>> = runCatching {
         val params = buildList {

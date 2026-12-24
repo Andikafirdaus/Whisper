@@ -4,7 +4,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 
 /**
- * Kumpulan spring animation spec siap pakai untuk seluruh aplikasi Still Wave.
+ * Kumpulan spring animation spec siap pakai untuk seluruh aplikasi Whisper.
  * Menggunakan spring (fisika) bukan tween agar animasi terasa alami dan responsif.
  */
 object Motion {

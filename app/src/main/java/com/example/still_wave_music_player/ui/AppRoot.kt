@@ -1016,7 +1016,7 @@ fun AppRoot(
                 text = {
                     Column {
                         Text(
-                            text = "Still Wave kini versi $updateSuccessVersion",
+                            text = "Whisper kini versi $updateSuccessVersion",
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary

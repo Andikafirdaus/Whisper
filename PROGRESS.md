@@ -1,4 +1,4 @@
-# Progress Pengembangan Still Wave Music Player
+# Progress Pengembangan Whisper
 
 - [x] Fase 1: Lirik Sinkron (LRCLIB)
 - [x] Fase 2: Lagu Berikutnya Otomatis (Radio)

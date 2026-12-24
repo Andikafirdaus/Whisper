@@ -34,7 +34,7 @@ object LrcRedApi {
     private fun get(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 7000; c.readTimeout = 7000
-        c.setRequestProperty("User-Agent", "StillWavePlayer/1.0 (https://github.com/bitchord)")
+        c.setRequestProperty("User-Agent", "WhisperPlayer/1.0 (https://github.com/bitchord)")
         c.setRequestProperty("Accept", "application/json, text/plain, */*")
         return try { if (c.responseCode !in 200..299) error("HTTP ${c.responseCode}"); c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } } finally { c.disconnect() }
     }

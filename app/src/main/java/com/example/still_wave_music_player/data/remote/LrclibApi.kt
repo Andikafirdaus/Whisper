@@ -53,7 +53,7 @@ sealed interface LrclibResult {
 object LrclibApi {
     private const val TAG = "Lirik"
     private const val BASE_URL = "https://lrclib.net/api"
-    private const val USER_AGENT = "StillWavePlayer/1.0"
+    private const val USER_AGENT = "WhisperPlayer/1.0"
     private const val TIMEOUT_MS = 10_000
     private const val DURATION_TOLERANCE_SECONDS = 8
     private const val DURATION_TOLERANCE_SECONDS_PLAIN = 3
