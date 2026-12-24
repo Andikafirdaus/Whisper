@@ -54,4 +54,54 @@ class KlasifikasiVideoArtisTest {
         val duplikat = pertama.copy(id = "c", title = "Duplikat")
         assertEquals(listOf(pertama, kedua), gabungTanpaDuplikat(listOf(pertama, kedua, duplikat)))
     }
+
+    @Test fun videoLirik7cloudsRockDitolak() =
+        assertFalse(adalahVideoResmi("Bring Me The Horizon", "Bring Me The Horizon - DARKISDE", "7clouds Rock", null))
+
+    @Test fun klipResmiHouseOfWolvesDiterima() =
+        assertTrue(adalahVideoResmi("Bring Me The Horizon", "The House of Wolves", "Bring Me The Horizon", null))
+
+    @Test fun liveResmiDoomedDiterima() =
+        assertTrue(adalahVideoResmi("Bring Me The Horizon", "Doomed (Live at the Royal Albert Hall)", "Bring Me The Horizon", null))
+
+    @Test fun unggahanLucasSouzaDenganJudulLiveYangSamaDitolak() =
+        assertFalse(adalahVideoResmi("Bring Me The Horizon", "Doomed (Live at the Royal Albert Hall)", "Lucas Souza", null))
+
+    @Test fun penandaJudulMengalahkanJenisOmv() =
+        assertFalse(adalahVideoResmi("Bring Me The Horizon", "Drown (Official-Lyric Video)", "Sony Music", "MUSIC_VIDEO_TYPE_OMV"))
+
+    @Test fun beberapaAkhiranKanalBolehDibuang() =
+        assertTrue(adalahVideoResmi("Bring Me The Horizon", "Drown", "Bring Me The Horizon Official Music Channel", null))
+
+    @Test fun kanalVevoTanpaSpasiDiterima() =
+        assertTrue(adalahVideoResmi("Bring Me The Horizon", "The House of Wolves", "BringMeTheHorizonVEVO", null))
+
+    @Test fun officialLyricVideoDariArtisDitolak() =
+        assertFalse(adalahVideoResmi("Bring Me The Horizon", "Drown (Official Lyric Video)", "Bring Me The Horizon", null))
+
+    @Test fun officialAudioDariArtisDitolak() =
+        assertFalse(adalahVideoResmi("Bring Me The Horizon", "Drown (Official Audio)", "Bring Me The Horizon", null))
+
+    @Test fun jenisOmvDariLabelDiterima() =
+        assertTrue(adalahVideoResmi("Bring Me The Horizon", "The House of Wolves", "Sony Music", "MUSIC_VIDEO_TYPE_OMV"))
+
+    @Test fun jenisAtvDariArtisDitolak() =
+        assertFalse(adalahVideoResmi("Bring Me The Horizon", "The House of Wolves", "Bring Me The Horizon", "MUSIC_VIDEO_TYPE_ATV"))
+
+    @Test fun jenisUgcDariPengunggahLainDitolak() =
+        assertFalse(adalahVideoResmi("Bring Me The Horizon", "Doomed (Live)", "Lucas Souza", "MUSIC_VIDEO_TYPE_UGC"))
+
+    @Test fun jenisUgcDariArtisDiterima() =
+        assertTrue(adalahVideoResmi("Bring Me The Horizon", "Doomed (Live)", "Bring Me The Horizon", "MUSIC_VIDEO_TYPE_UGC"))
+
+    @Test fun kataAliveDanDeliverBukanPenandaTidakResmi() {
+        assertTrue(adalahVideoResmi("Bring Me The Horizon", "Stay Alive", "Bring Me The Horizon", null))
+        assertTrue(adalahVideoResmi("Bring Me The Horizon", "Deliver the News", "Bring Me The Horizon", null))
+    }
+
+    @Test fun kanalFansDitolak() =
+        assertFalse(adalahVideoResmi("Bring Me The Horizon", "The House of Wolves", "Bring Me The Horizon Fans", null))
+
+    @Test fun namaArtisKosongPadaVideoResmiDitolak() =
+        assertFalse(adalahVideoResmi(" ... ", "The House of Wolves", "Bring Me The Horizon", "MUSIC_VIDEO_TYPE_OMV"))
 }

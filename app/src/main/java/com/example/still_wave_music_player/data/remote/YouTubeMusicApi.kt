@@ -48,6 +48,21 @@ object YouTubeMusicApi {
     private const val BROWSE_URL = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"
     private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
 
+    private val jenisVideoMusikCache = object : LinkedHashMap<String, String>(500, 0.75f, false) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 500
+    }
+
+    internal fun jenisVideoMusik(videoId: String): String? = synchronized(jenisVideoMusikCache) {
+        jenisVideoMusikCache[videoId]
+    }
+
+    private fun simpanJenisVideoMusik(videoId: String, jenis: String) {
+        synchronized(jenisVideoMusikCache) {
+            jenisVideoMusikCache.remove(videoId)
+            jenisVideoMusikCache[videoId] = jenis
+        }
+    }
+
     private val searchAllCache = ConcurrentHashMap<String, SearchAllResult>()
     private val artistBrowseCache = ConcurrentHashMap<String, ArtistDetails>()
     private val albumBrowseCache = ConcurrentHashMap<String, AlbumDetails>()
@@ -1219,7 +1234,11 @@ object YouTubeMusicApi {
         return renderers.asSequence().mapNotNull { item ->
             val videoId = item.optJSONObject("playlistItemData")?.optString("videoId")?.takeIf { it.isNotBlank() }
                 ?: findWatchEndpointVideoId(item) ?: return@mapNotNull null
-            parseSongItem(item, videoId)
+            parseSongItem(item, videoId)?.also { song ->
+                if (video && song.jenis == JenisLagu.VIDEO) {
+                    cariJenisVideoMusik(null, item, videoId)?.let { simpanJenisVideoMusik(videoId, it) }
+                }
+            }
         }.filter { (it.jenis == JenisLagu.VIDEO) == video }
             .distinctBy { it.videoId }.take(25).toList()
     }
@@ -3207,6 +3226,29 @@ object YouTubeMusicApi {
         return browseId to pageType
     }
 
+    private fun cariJenisVideoMusik(
+        endpoint: JSONObject?,
+        item: JSONObject,
+        videoId: String,
+        skipContents: Boolean = false
+    ): String? {
+        fun jenis(watch: JSONObject?): String? {
+            if (watch == null || watch.optString("videoId") != videoId) return null
+            return watch.optJSONObject("watchEndpointMusicSupportedConfigs")
+                ?.optJSONObject("watchEndpointMusicConfig")
+                ?.optString("musicVideoType")
+                ?.takeIf { it.isNotBlank() }
+        }
+        fun cari(node: Any?): String? = when (node) {
+            is JSONObject -> jenis(node.optJSONObject("watchEndpoint")) ?: node.keys().asSequence()
+                .filterNot { skipContents && node === item && it == "contents" }
+                .firstNotNullOfOrNull { cari(node.opt(it)) }
+            is JSONArray -> (0 until node.length()).firstNotNullOfOrNull { cari(node.opt(it)) }
+            else -> null
+        }
+        return jenis(endpoint) ?: cari(item)
+    }
+
     private fun klasifikasiJenis(
         endpoint: JSONObject?,
         item: JSONObject,
@@ -3214,27 +3256,15 @@ object YouTubeMusicApi {
         labels: List<String>,
         skipContents: Boolean = false
     ): JenisLagu {
-        fun jenis(watch: JSONObject?): JenisLagu? {
-            if (watch == null || watch.optString("videoId") != videoId) return null
-            return when (watch.optJSONObject("watchEndpointMusicSupportedConfigs")
-                ?.optJSONObject("watchEndpointMusicConfig")?.optString("musicVideoType")) {
-                "MUSIC_VIDEO_TYPE_ATV" -> JenisLagu.LAGU
-                "MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_UGC",
-                "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC" -> JenisLagu.VIDEO
-                null, "" -> null
+        return when (cariJenisVideoMusik(endpoint, item, videoId, skipContents)) {
+            "MUSIC_VIDEO_TYPE_ATV" -> JenisLagu.LAGU
+            "MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_UGC",
+            "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC" -> JenisLagu.VIDEO
+            null -> when (labels.firstOrNull()?.lowercase(Locale.ROOT)) {
+                "video" -> JenisLagu.VIDEO
+                "lagu", "song", "track" -> JenisLagu.LAGU
                 else -> JenisLagu.TAK_DIKETAHUI
             }
-        }
-        fun cari(node: Any?): JenisLagu? = when (node) {
-            is JSONObject -> jenis(node.optJSONObject("watchEndpoint")) ?: node.keys().asSequence()
-                .filterNot { skipContents && node === item && it == "contents" }
-                .firstNotNullOfOrNull { cari(node.opt(it)) }
-            is JSONArray -> (0 until node.length()).firstNotNullOfOrNull { cari(node.opt(it)) }
-            else -> null
-        }
-        return jenis(endpoint) ?: cari(item) ?: when (labels.firstOrNull()?.lowercase(Locale.ROOT)) {
-            "video" -> JenisLagu.VIDEO
-            "lagu", "song", "track" -> JenisLagu.LAGU
             else -> JenisLagu.TAK_DIKETAHUI
         }
     }

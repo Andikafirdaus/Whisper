@@ -8,7 +8,7 @@ import com.example.still_wave_music_player.data.model.Song
 import com.example.still_wave_music_player.data.remote.ArtistArtworkApi
 import com.example.still_wave_music_player.data.remote.KelompokVideoArtis
 import com.example.still_wave_music_player.data.remote.YouTubeMusicApi
-import com.example.still_wave_music_player.data.remote.cocokDenganArtis
+import com.example.still_wave_music_player.data.remote.adalahVideoResmi
 import com.example.still_wave_music_player.data.remote.gabungTanpaDuplikat
 import com.example.still_wave_music_player.data.remote.klasifikasiVideoArtis
 import com.example.still_wave_music_player.data.remote.normalisasiNamaArtis
@@ -16,6 +16,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -144,15 +146,20 @@ class ArtistViewModel : ViewModel() {
         _videoArtis.value = VideoArtisState.Memuat
         videoArtisJob = viewModelScope.launch {
             // cariVideo menangani galat jaringan sebagai Result dan meneruskan pembatalan.
-            val video = YouTubeMusicApi.cariVideo(namaArtis).getOrNull()
-            if (video == null) {
+            val kueri = listOf(namaArtis, "$namaArtis official music video", "$namaArtis live")
+            val hasilPencarian = kueri.map { async { YouTubeMusicApi.cariVideo(it) } }
+                .awaitAll().mapNotNull { it.getOrNull() }
+            if (hasilPencarian.isEmpty()) {
                 _videoArtis.value = VideoArtisState.Kosong
                 return@launch
             }
 
-            val kelompok = gabungTanpaDuplikat(video.filter {
-                !it.videoId.isNullOrBlank() && cocokDenganArtis(namaArtis, it.title, it.artist)
-            }).groupBy { klasifikasiVideoArtis(it.title) }
+            val kelompok = gabungTanpaDuplikat(hasilPencarian.flatten()).filter { video ->
+                val id = video.videoId
+                !id.isNullOrBlank() && adalahVideoResmi(
+                    namaArtis, video.title, video.artist, YouTubeMusicApi.jenisVideoMusik(id)
+                )
+            }.groupBy { klasifikasiVideoArtis(it.title) }
             val hasil = VideoArtisState.Siap(
                 klip = kelompok[KelompokVideoArtis.KLIP].orEmpty().take(BATAS_VIDEO_PER_BAGIAN),
                 live = kelompok[KelompokVideoArtis.LIVE].orEmpty().take(BATAS_VIDEO_PER_BAGIAN)
