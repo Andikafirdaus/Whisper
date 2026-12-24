@@ -28,7 +28,7 @@ class NewPipePoTokenProvider(private val context: Context) : PoTokenProvider {
                 res.streamingPoToken.ifEmpty { res.poToken }
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mendapatkan Android PoToken: ${e.message}", e)
+            Log.e(TAG, "Gagal mendapatkan Android PoToken: ${e.javaClass.simpleName}")
             null
         }
     }

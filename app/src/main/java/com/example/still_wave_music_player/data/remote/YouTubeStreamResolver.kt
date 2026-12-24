@@ -6,6 +6,7 @@ import android.util.Log
 import com.example.still_wave_music_player.data.repository.VersiLaguPeta
 import com.example.still_wave_music_player.youtube.DownloaderImpl
 import com.example.still_wave_music_player.youtube.NewPipePoTokenProvider
+import com.example.still_wave_music_player.youtube.PoTokenWebView
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
@@ -13,6 +14,7 @@ import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.VideoStream
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -52,7 +54,6 @@ object YouTubeStreamResolver {
     private val videoCache = ConcurrentHashMap<String, VideoCacheEntry>()
     private val pasanganCache = ConcurrentHashMap<String, PasanganVideo>()
     private var isInitialized = false
-    private val initLock = Any()
 
     private val versiLaguPeta by lazy { VersiLaguPeta.getInstance(getAppContext()) }
 
@@ -68,17 +69,15 @@ object YouTubeStreamResolver {
         }
     }
 
+    // Dipanggil di bawah monitor resolver, yang juga dipakai saat reset sesi.
     private fun ensureInitialized() {
         if (isInitialized) return
-        synchronized(initLock) {
-            if (isInitialized) return
-            val context = getAppContext()
-            val downloader = DownloaderImpl.init()
-            NewPipe.init(downloader)
-            YoutubeStreamExtractor.setPoTokenProvider(NewPipePoTokenProvider(context))
-            isInitialized = true
-            Log.i(TAG, "NewPipeExtractor initialized with DownloaderImpl and NewPipePoTokenProvider")
-        }
+        val context = getAppContext()
+        val downloader = DownloaderImpl.init()
+        NewPipe.init(downloader)
+        YoutubeStreamExtractor.setPoTokenProvider(NewPipePoTokenProvider(context))
+        isInitialized = true
+        Log.i(TAG, "NewPipeExtractor initialized with DownloaderImpl and NewPipePoTokenProvider")
     }
 
     /**
@@ -139,11 +138,36 @@ object YouTubeStreamResolver {
         pasanganCache.clear()
     }
 
+    /** Reset sesi lokal di thread latar; tidak ada berkas sesi milik resolver. */
+    @Synchronized
+    fun segarkanSesi(): Pair<String?, String?> {
+        var hashLama: String? = null
+        var hashBaru: String? = null
+        try {
+            val visitorLama = DownloaderImpl.cachedVisitorData
+            DownloaderImpl.init().clearSession()
+            clearCache()
+            isInitialized = false
+            hashLama = hashVisitorData(visitorLama)
+            hashBaru = hashVisitorData(PoTokenWebView(getAppContext()).fetchVisitorData())
+        } catch (e: Exception) {
+            Log.w(TAG, "Reset sesi YouTube gagal: ${e.javaClass.simpleName}")
+        }
+        return hashLama to hashBaru
+    }
+
+    private fun hashVisitorData(visitorData: String?): String? = visitorData
+        ?.takeIf { it.isNotBlank() }
+        ?.let { MessageDigest.getInstance("SHA-256").digest(it.toByteArray()) }
+        ?.take(3)
+        ?.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+
     /**
      * Fungsi blocking untuk mencari alamat audio YouTube.
      * Dipanggil dari thread pemuat ExoPlayer / background thread.
      * Menggunakan NewPipeExtractor + BotGuard PoToken dan menerapkan fail-fast.
      */
+    @Synchronized
     @Throws(IOException::class)
     fun resolve(videoId: String, pakaiAsli: Boolean = false): ResolvedStream {
         val key = if (pakaiAsli) videoId else idCache(videoId)
@@ -160,7 +184,7 @@ object YouTubeStreamResolver {
             StreamInfo.getInfo(ServiceList.YouTube, watchUrl)
         } catch (e: Exception) {
             val msg = e.message ?: e.javaClass.simpleName
-            Log.e(TAG, "StreamInfo.getInfo error untuk videoId=$videoId: $msg")
+            Log.e(TAG, "StreamInfo.getInfo error untuk videoId=$videoId: ${e.javaClass.simpleName}")
 
             // Fail-fast: Deteksi bot-check, LOGIN_REQUIRED, atau 403
             val isBotCheckOrAuth = msg.contains("LOGIN_REQUIRED", ignoreCase = true) ||
@@ -221,6 +245,7 @@ object YouTubeStreamResolver {
         return resolved
     }
 
+    @Synchronized
     @Throws(IOException::class)
     fun resolveVideo(videoId: String, tinggiMaks: Int = 360): ResolvedStream {
         val key = "v:$videoId"

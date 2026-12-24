@@ -58,6 +58,11 @@ class DownloaderImpl private constructor(
         cookies.remove(key)
     }
 
+    internal fun clearSession() {
+        cachedVisitorData = null
+        cookies.clear()
+    }
+
     fun getClient(): OkHttpClient = client
 
     @Throws(IOException::class, ReCaptchaException::class)

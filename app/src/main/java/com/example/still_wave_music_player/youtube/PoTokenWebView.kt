@@ -96,7 +96,7 @@ class PoTokenWebView(private val context: Context) {
                     webChromeClient = object : WebChromeClient() {
                         override fun onConsoleMessage(m: ConsoleMessage): Boolean {
                             if (m.message().contains("Uncaught", ignoreCase = true)) {
-                                Log.e(TAG, "JS Error: ${m.message()} (${m.sourceId()}:${m.lineNumber()})")
+                                Log.e(TAG, "BotGuard JS gagal di baris ${m.lineNumber()}")
                                 val ex = IOException("BotGuard JS error: ${m.message()}")
                                 botguardDeferred.completeExceptionally(ex)
                                 streamingPotDeferred.completeExceptionally(ex)
@@ -198,10 +198,10 @@ class PoTokenWebView(private val context: Context) {
                 )
             }
 
-            Log.i(TAG, "PoToken generated successfully: isValid=${result.isValid}, poToken=${result.poToken.take(12)}..., visitorData=${result.visitorData}")
+            Log.i(TAG, "PoToken selesai dibuat: isValid=${result.isValid}")
             return result
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mendapatkan PoToken: ${e.message}", e)
+            Log.e(TAG, "Gagal mendapatkan PoToken: ${e.javaClass.simpleName}")
             return PoTokenResult(
                 poToken = "",
                 visitorData = finalVisitorData,
@@ -221,7 +221,7 @@ class PoTokenWebView(private val context: Context) {
         }
     }
 
-    private fun fetchVisitorData(): String {
+    internal fun fetchVisitorData(): String {
         val payload = """{"context":{"client":{"clientName":"WEB","clientVersion":"2.20241021.01.00","hl":"en","gl":"US"}}}"""
         val request = Request.Builder()
             .url("https://www.youtube.com/youtubei/v1/visitor_id")
