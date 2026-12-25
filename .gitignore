@@ -29,3 +29,5 @@ Thumbs.db
 app/release/
 
 /graphify-out/
+
+app/google-services.json
