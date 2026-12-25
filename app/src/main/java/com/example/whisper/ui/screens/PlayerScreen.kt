@@ -141,6 +141,7 @@ import com.example.whisper.together.ListenTogetherManager
 import com.example.whisper.together.TogetherStatus
 import com.example.whisper.ui.components.AlbumArt
 import com.example.whisper.ui.components.AppIcons
+import com.example.whisper.ui.components.IkonPemutar
 import com.example.whisper.ui.components.ListenTogetherSheet
 import com.example.whisper.ui.components.QueueContent
 import com.example.whisper.ui.components.QueueSheet
@@ -757,7 +758,11 @@ fun PlayerScreen(
                                 MainPlayerTitle(
                                     song = song,
                                     isFavorite = isFavorite,
+                                    isShuffle = isShuffle,
+                                    repeatMode = repeatMode,
                                     onToggleFavorite = onToggleFavorite,
+                                    onToggleShuffle = onToggleShuffle,
+                                    onChangeRepeatMode = onChangeRepeatMode,
                                     onOpenMenu = onOpenAddToPlaylist,
                                     onNavigateToArtist = onNavigateToArtist
                                 )
@@ -771,8 +776,6 @@ fun PlayerScreen(
                                 isProgressBarVisible = !showLyrics || isProgressBarVisible,
                                 isPlaying = isPlaying,
                                 isBuffering = isBuffering,
-                                isShuffle = isShuffle,
-                                repeatMode = repeatMode,
                                 isLyricsEnabled = isLyricsEnabled,
                                 showLyrics = showLyrics,
                                 showQueue = showQueue,
@@ -781,8 +784,6 @@ fun PlayerScreen(
                                 onTogglePlayPause = onTogglePlayPause,
                                 onPrevious = onPrevious,
                                 onNext = onNext,
-                                onToggleShuffle = onToggleShuffle,
-                                onChangeRepeatMode = onChangeRepeatMode,
                                 onToggleLyrics = toggleLyrics,
                                 onOpenTogether = { showTogetherSheet = true },
                                 onOpenQueue = toggleQueue,
@@ -1164,7 +1165,11 @@ private fun MorphingTitleRow(
 private fun MainPlayerTitle(
     song: Song,
     isFavorite: Boolean,
+    isShuffle: Boolean,
+    repeatMode: RepeatMode,
     onToggleFavorite: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onChangeRepeatMode: () -> Unit,
     onOpenMenu: () -> Unit,
     onNavigateToArtist: (String) -> Unit
 ) {
@@ -1192,19 +1197,60 @@ private fun MainPlayerTitle(
                 }
             )
         }
-        IconButton(onClick = onToggleFavorite) {
-            Icon(
-                if (isFavorite) AppIcons.FavoriteFilled else AppIcons.Favorite,
-                contentDescription = if (isFavorite) "Hapus dari favorit" else "Tambah ke favorit",
-                tint = if (isFavorite) PlayerForeground else PlayerSecondary
-            )
-        }
-        IconButton(
-            onClick = onOpenMenu,
-            modifier = Modifier.size(48.dp).clip(CircleShape)
-                .background(PlayerSurface).border(1.dp, PlayerOutline, CircleShape)
-        ) {
-            Icon(AppIcons.MoreVert, contentDescription = "Menu lagu", tint = PlayerForeground)
+        Box {
+            var menuTerbuka by remember { mutableStateOf(false) }
+            IconButton(
+                onClick = { menuTerbuka = true },
+                modifier = Modifier.size(48.dp).clip(CircleShape)
+                    .background(PlayerSurface).border(1.dp, PlayerOutline, CircleShape)
+            ) {
+                Icon(
+                    IkonPemutar.TitikTiga,
+                    contentDescription = "Menu lagu",
+                    tint = PlayerForeground,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            DropdownMenu(expanded = menuTerbuka, onDismissRequest = { menuTerbuka = false }) {
+                DropdownMenuItem(
+                    text = { Text("Acak") },
+                    leadingIcon = { Icon(AppIcons.Shuffle, contentDescription = null) },
+                    trailingIcon = { Text(if (isShuffle) "Aktif" else "Nonaktif") },
+                    onClick = onToggleShuffle
+                )
+                DropdownMenuItem(
+                    text = { Text("Ulangi") },
+                    leadingIcon = { Icon(AppIcons.Repeat, contentDescription = null) },
+                    trailingIcon = {
+                        Text(when (repeatMode) {
+                            RepeatMode.OFF -> "Nonaktif"
+                            RepeatMode.ALL -> "Semua lagu"
+                            RepeatMode.ONE -> "Satu lagu"
+                        })
+                    },
+                    onClick = onChangeRepeatMode
+                )
+                DropdownMenuItem(
+                    text = { Text(if (isFavorite) "Batal suka" else "Suka") },
+                    leadingIcon = {
+                        Icon(
+                            if (isFavorite) AppIcons.FavoriteFilled else AppIcons.Favorite,
+                            contentDescription = null
+                        )
+                    },
+                    onClick = {
+                        menuTerbuka = false
+                        onToggleFavorite()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Opsi lagu lainnya") },
+                    onClick = {
+                        menuTerbuka = false
+                        onOpenMenu()
+                    }
+                )
+            }
         }
     }
 }
@@ -1440,10 +1486,14 @@ private fun BigPlayPauseButton(
             )
         } else {
             Icon(
-                imageVector = if (isPlaying) AppIcons.Pause else AppIcons.Play,
+                imageVector = if (mainScreen) {
+                    if (isPlaying) IkonPemutar.Jeda else IkonPemutar.Putar
+                } else {
+                    if (isPlaying) AppIcons.Pause else AppIcons.Play
+                },
                 contentDescription = if (isPlaying) "Jeda" else "Putar",
                 tint = buttonTint,
-                modifier = Modifier.size(if (mainScreen) 40.dp else 46.dp)
+                modifier = Modifier.size(if (mainScreen) 38.dp else 46.dp)
             )
         }
     }
@@ -1565,8 +1615,6 @@ private fun PlayerPlaybackControls(
     isProgressBarVisible: Boolean,
     isPlaying: Boolean,
     isBuffering: Boolean,
-    isShuffle: Boolean,
-    repeatMode: RepeatMode,
     isLyricsEnabled: Boolean,
     showLyrics: Boolean,
     showQueue: Boolean,
@@ -1575,8 +1623,6 @@ private fun PlayerPlaybackControls(
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
-    onToggleShuffle: () -> Unit,
-    onChangeRepeatMode: () -> Unit,
     onToggleLyrics: () -> Unit,
     onOpenTogether: () -> Unit,
     onOpenQueue: () -> Unit,
@@ -1600,40 +1646,7 @@ private fun PlayerPlaybackControls(
         )
     }
 
-    if (mainScreen) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onToggleShuffle) {
-                Icon(
-                    AppIcons.Shuffle,
-                    contentDescription = if (isShuffle) "Acak aktif" else "Acak nonaktif",
-                    tint = if (isShuffle) PlayerForeground else PlayerSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            DeviceVolumeRow(Modifier.weight(1f), mainScreen = true)
-            IconButton(onClick = onChangeRepeatMode) {
-                val label = when (repeatMode) {
-                    RepeatMode.OFF -> "Ulang nonaktif"
-                    RepeatMode.ALL -> "Ulang semua"
-                    RepeatMode.ONE -> "Ulang satu lagu"
-                }
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        AppIcons.Repeat,
-                        contentDescription = label,
-                        tint = if (repeatMode == RepeatMode.OFF) PlayerSecondary else PlayerForeground,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    if (repeatMode == RepeatMode.ONE) {
-                        Text("1", color = PlayerForeground, fontSize = 8.sp)
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(if (compact) 2.dp else 8.dp))
-    } else {
-        Spacer(Modifier.height(16.dp))
-    }
+    Spacer(Modifier.height(if (mainScreen && compact) 8.dp else 16.dp))
 
     // ── Baris Kontrol Utama ala BitChord: hanya prev / play / next, glyph polos ──
     Row(
@@ -1643,7 +1656,7 @@ private fun PlayerPlaybackControls(
             else Arrangement.SpaceEvenly
     ) {
         BouncyIconButton(
-            icon = AppIcons.SkipPrevious,
+            icon = if (mainScreen) IkonPemutar.Sebelumnya else AppIcons.SkipPrevious,
             contentDescription = "Sebelumnya",
             tint = if (mainScreen) PlayerForeground else Color.White.copy(alpha = 0.9f),
             iconSize = if (mainScreen) 34.dp else 36.dp,
@@ -1661,7 +1674,7 @@ private fun PlayerPlaybackControls(
         )
 
         BouncyIconButton(
-            icon = AppIcons.SkipNext,
+            icon = if (mainScreen) IkonPemutar.Berikutnya else AppIcons.SkipNext,
             contentDescription = "Berikutnya",
             tint = if (mainScreen) PlayerForeground else Color.White.copy(alpha = 0.9f),
             iconSize = if (mainScreen) 34.dp else 36.dp,
@@ -1678,11 +1691,11 @@ private fun PlayerPlaybackControls(
             modifier = Modifier.fillMaxWidth().height(64.dp).clip(pill)
                 .background(PlayerSurface).border(1.dp, PlayerOutline, pill)
         ) {
-            PlayerPanelAction("Lirik", AppIcons.Lyrics, Modifier.weight(1f),
+            PlayerPanelAction("Lirik", IkonPemutar.Lirik, Modifier.weight(1f),
                 enabled = isLyricsEnabled, onClick = onToggleLyrics)
-            PlayerPanelAction("Bareng", AppIcons.BitChordTogether, Modifier.weight(1f),
+            PlayerPanelAction("Bareng", IkonPemutar.Bareng, Modifier.weight(1f),
                 active = isTogetherConnected, onClick = onOpenTogether)
-            PlayerPanelAction("Antrean", AppIcons.QueueMusic, Modifier.weight(1f),
+            PlayerPanelAction("Antrean", IkonPemutar.Antrean, Modifier.weight(1f),
                 onClick = onOpenQueue)
         }
         return
