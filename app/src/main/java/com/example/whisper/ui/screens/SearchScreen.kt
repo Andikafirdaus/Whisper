@@ -83,6 +83,7 @@ import com.example.whisper.data.model.ArtistSearchResult
 import com.example.whisper.data.model.Song
 import com.example.whisper.data.model.TopResult
 import com.example.whisper.data.model.TopResultType
+import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.components.SearchBarField
 import com.example.whisper.ui.components.ThumbnailArt
@@ -256,7 +257,7 @@ fun SearchScreen(
             .statusBarsPadding(),
         contentPadding = PaddingValues(
             top = 16.dp,
-            bottom = (164.dp + bottomInset + imePadding).coerceAtLeast(164.dp + bottomInset)
+            bottom = LocalTinggiDok.current + bottomInset + imePadding
         ),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {

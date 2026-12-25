@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.whisper.data.model.Song
+import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.components.AlbumArt
 import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.components.SearchBarField
@@ -161,7 +162,7 @@ fun HistoryListScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp, end = 16.dp,
-                        bottom = (148.dp + bottomInset + imePadding).coerceAtLeast(148.dp + bottomInset)
+                        bottom = LocalTinggiDok.current + bottomInset + imePadding
                     ),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {

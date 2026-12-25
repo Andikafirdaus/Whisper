@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.whisper.data.local.Playlist
 import com.example.whisper.data.model.Song
+import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.components.PlaylistThumbnail
 import com.example.whisper.ui.components.SearchBarField
@@ -143,7 +144,7 @@ fun PlaylistsListScreen(
                 end = 16.dp,
                 top = 8.dp,
                 // Beri ruang agar konten terakhir tidak tertutup mini player + navbar
-                bottom = (148.dp + bottomInset + imePadding).coerceAtLeast(148.dp + bottomInset)
+                bottom = LocalTinggiDok.current + bottomInset + imePadding
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

@@ -62,6 +62,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.whisper.data.local.Playlist
 import com.example.whisper.data.local.getSongKey
 import com.example.whisper.data.model.Song
+import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.components.AlbumArt
 import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.components.PlaylistActionButtons
@@ -182,7 +183,7 @@ fun PlaylistScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                bottom = 120.dp + bottomInset
+                bottom = LocalTinggiDok.current + bottomInset
             )
         ) {
             // ── Item 1: Sampul Full-Width Bergaya Album ──

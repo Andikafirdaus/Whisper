@@ -66,6 +66,7 @@ import com.example.whisper.playback.AutoMixTransitionPolicy
 import com.example.whisper.playback.SleepTimerState
 import com.example.whisper.playback.DebugLogBuffer
 import com.example.whisper.together.TogetherPreferences
+import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.theme.Accent
 import com.example.whisper.ui.theme.Error
 import com.example.whisper.ui.theme.OnAccent
@@ -153,7 +154,7 @@ fun SettingsScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(top = 8.dp, bottom = 96.dp + bottomInset)
+            .padding(top = 8.dp, bottom = LocalTinggiDok.current + bottomInset)
     ) {
         Row(
             modifier = Modifier

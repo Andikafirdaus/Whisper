@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.whisper.data.model.Song
+import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.components.SearchBarField
 import com.example.whisper.ui.theme.Accent
@@ -186,7 +187,7 @@ fun LibraryScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 16.dp, end = 16.dp,
-                    bottom = (148.dp + bottomInset + imePadding).coerceAtLeast(148.dp + bottomInset)
+                    bottom = LocalTinggiDok.current + bottomInset + imePadding
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -367,7 +368,7 @@ private fun SearchResultsView(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp, end = 16.dp,
-                bottom = (148.dp + bottomInset + imePadding).coerceAtLeast(148.dp + bottomInset)
+                bottom = LocalTinggiDok.current + bottomInset + imePadding
             ),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {

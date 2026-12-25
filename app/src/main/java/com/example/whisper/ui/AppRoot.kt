@@ -6,19 +6,11 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,6 +35,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,8 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -75,8 +66,11 @@ import androidx.navigation.navArgument
 import com.example.whisper.data.local.getSongKey
 import com.example.whisper.data.model.Song
 import com.example.whisper.ui.components.AddToPlaylistSheet
-import com.example.whisper.ui.components.FloatingNavBar
-import com.example.whisper.ui.components.MiniPlayer
+import com.example.whisper.ui.components.DokWhisper
+import com.example.whisper.ui.components.JarakBawahDok
+import com.example.whisper.ui.components.KeadaanDok
+import com.example.whisper.ui.components.LocalTinggiDok
+import com.example.whisper.ui.components.PelacakGulirDok
 import com.example.whisper.ui.components.SongOptionsSheet
 import com.example.whisper.ui.navigation.Screen
 import com.example.whisper.ui.screens.AlbumScreen
@@ -98,16 +92,14 @@ import com.example.whisper.ui.screens.SearchScreen
 import com.example.whisper.ui.screens.SettingsScreen
 import com.example.whisper.ui.screens.TogetherScreen
 import com.example.whisper.ui.theme.Accent
-import com.example.whisper.ui.theme.Background
-import com.example.whisper.ui.theme.Motion
+import com.example.whisper.ui.theme.LocalAppColors
+import androidx.compose.ui.graphics.Color
 import com.example.whisper.ui.theme.Surface
 import com.example.whisper.ui.theme.SurfaceHigh
 import com.example.whisper.ui.theme.TextPrimary
 import com.example.whisper.ui.theme.TextSecondary
 import com.example.whisper.ui.theme.OnAccent
 import com.example.whisper.utils.formatDurasi
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.example.whisper.utils.UpdateHelper
 import com.example.whisper.viewmodels.LibraryViewModel
 import com.example.whisper.viewmodels.PlayerViewModel
@@ -124,7 +116,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -177,7 +168,6 @@ fun AppRoot(
     val autoMixPenuh by playerViewModel.autoMixPenuh.collectAsStateWithLifecycle()
     val isLyricsEnabled by playerViewModel.isLyricsEnabled.collectAsStateWithLifecycle()
     val animationsEnabled by playerViewModel.animationsEnabled.collectAsStateWithLifecycle()
-    val liquidGlassEnabled by playerViewModel.liquidGlassEnabled.collectAsStateWithLifecycle()
     val equalizerPreset by playerViewModel.equalizerPreset.collectAsStateWithLifecycle()
     val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -254,396 +244,353 @@ fun AppRoot(
         }
     }
 
-    // Rekaman halaman untuk liquid glass (lihat FloatingGlass.drawBackdrop).
-    // onDraw harus opaque: drawRect(background) dulu, baru drawContent(), supaya
-    // area yang tidak dilukis screen tetap punya warna dasar — kalau tidak,
-    // teks di belakang kaca tembus tajam sementara artwork-nya blur.
-    // Catatan: Background adalah @Composable getter, jadi harus di-capture di sini.
-    val backdropBaseColor = Background
-    val paintBackdrop: ContentDrawScope.() -> Unit = remember(backdropBaseColor) {
-        {
-            drawRect(backdropBaseColor)
-            drawContent()
-        }
+    val hasSong = playerState.currentSong != null
+    val playerCoversDock by remember { derivedStateOf { expansion.value > 0.5f } }
+    val showDock = !playerCoversDock && (isMainTab || hasSong)
+    var cardHeightPx by remember { mutableIntStateOf(0) }
+    val dockBottomPadding = if (showDock) with(density) { cardHeightPx.toDp() } + JarakBawahDok else 0.dp
+    val appColors = LocalAppColors.current
+    val mainTabColors = remember(appColors, isMainTab) {
+        if (isMainTab && appColors.isDark) appColors.copy(background = Color(0xFF0B0B0F)) else appColors
     }
-    val appBackdrop = rememberLayerBackdrop(onDraw = paintBackdrop)
-
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Background)
+            .background(mainTabColors.background)
             .onSizeChanged { rootHeightPx = it.height }
     ) {
-        var isNavBarCollapsed by rememberSaveable { mutableStateOf(false) }
-
-        // NestedScrollConnection ala BitChord untuk collapse/expand saat scroll
-        val navBarScrollConnection = remember {
+        var keadaanDok by remember(currentRoute) { mutableStateOf(KeadaanDok.TERBUKA) }
+        val scrollDock = isMainTab && !playerCoversDock
+        val pelacak = remember(currentRoute) { PelacakGulirDok() }
+        val navBarScrollConnection = remember(pelacak, density, scrollDock) {
             object : NestedScrollConnection {
-                private var accumulated = 0f
-                // Gunakan 40f agar responsif saat scroll dan tidak flicker
-                private val threshold = 40f
-
-                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                    val delta = available.y
-                    if ((accumulated > 0 && delta < 0) || (accumulated < 0 && delta > 0)) {
-                        accumulated = 0f
-                    }
-                    accumulated += delta
-                    if (accumulated <= -threshold && !isNavBarCollapsed) {
-                        isNavBarCollapsed = true
-                        accumulated = 0f
-                    } else if (accumulated >= threshold && isNavBarCollapsed) {
-                        isNavBarCollapsed = false
-                        accumulated = 0f
-                    }
-                    return Offset.Zero
-                }
-
                 override fun onPostScroll(
                     consumed: Offset,
                     available: Offset,
                     source: NestedScrollSource
                 ): Offset {
-                    // Sengaja TIDAK dihitung lagi: onPreScroll sudah menangkap delta
-                    // yang sama, kalau dijumlah dobel threshold 40px jadi 20px dan
-                    // collapse/expand ketarik bolak-balik -> scroll terasa patah.
+                    if (scrollDock && (consumed.y != 0f || available.y > 0f)) {
+                        // Sisa gerak ke bawah menandakan daftar sudah mencapai awal.
+                        val palingAtas = available.y > 0.5f
+                        if (palingAtas || source == NestedScrollSource.UserInput) {
+                            keadaanDok = pelacak.onGulir(-consumed.y / density.density, palingAtas)
+                        }
+                    }
                     return Offset.Zero
                 }
             }
         }
 
-        // Saat rute berubah, reset status navbar kembali expanded
-        LaunchedEffect(currentRoute) {
-            isNavBarCollapsed = false
-        }
-
-        NavHost(
-            navController = navController,
-            startDestination = Screen.Beranda.route,
-            enterTransition = { fadeIn(animationSpec = tween(180)) + scaleIn(initialScale = 0.98f, animationSpec = tween(180)) },
-            exitTransition = { fadeOut(animationSpec = tween(180)) },
-            popEnterTransition = { fadeIn(animationSpec = tween(180)) + scaleIn(initialScale = 0.98f, animationSpec = tween(180)) },
-            popExitTransition = { fadeOut(animationSpec = tween(180)) },
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(appBackdrop)
-                .nestedScroll(navBarScrollConnection)
-        ) {
-            composable(Screen.Beranda.route) {
-                HomeScreen(
-                    recentlyPlayed = recentlyPlayed,
-                    onPlaySong = handlePlaySong,
-                    onOpenAddToPlaylist = {
-                        isFromPlayerOptions = false
-                        songForOptions = it
-                    },
-                    onSelectMood = { mood ->
-                        pendingMood = mood
-                        navController.navigate(Screen.Cari.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
+        CompositionLocalProvider(LocalTinggiDok provides dockBottomPadding, LocalAppColors provides mainTabColors) {
+            NavHost(
+                navController = navController,
+                startDestination = Screen.Beranda.route,
+                enterTransition = { fadeIn(animationSpec = tween(180)) + scaleIn(initialScale = 0.98f, animationSpec = tween(180)) },
+                exitTransition = { fadeOut(animationSpec = tween(180)) },
+                popEnterTransition = { fadeIn(animationSpec = tween(180)) + scaleIn(initialScale = 0.98f, animationSpec = tween(180)) },
+                popExitTransition = { fadeOut(animationSpec = tween(180)) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(navBarScrollConnection)
+            ) {
+                composable(Screen.Beranda.route) {
+                    HomeScreen(
+                        recentlyPlayed = recentlyPlayed,
+                        onPlaySong = handlePlaySong,
+                        onOpenAddToPlaylist = {
+                            isFromPlayerOptions = false
+                            songForOptions = it
+                        },
+                        onSelectMood = { mood ->
+                            pendingMood = mood
+                            navController.navigate(Screen.Cari.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        onOpenSettings = openSettings,
+                        onNavigateToPlaylist = { browseId ->
+                            navController.navigate(Screen.OnlinePlaylist.createRoute(browseId))
                         }
-                    },
-                    onOpenSettings = openSettings,
-                    onNavigateToPlaylist = { browseId ->
-                        navController.navigate(Screen.OnlinePlaylist.createRoute(browseId))
-                    }
-                )
-            }
+                    )
+                }
 
-            composable(Screen.Pustaka.route) {
-                LibraryScreen(
-                    libraryState = libraryState,
-                    playerViewModel = playerViewModel,
-                    playlistViewModel = playlistViewModel,
-                    onNavigateToMenu = { route ->
-                        navController.navigate(route)
-                    },
-                    onOpenSettings = openSettings
-                )
-            }
+                composable(Screen.Pustaka.route) {
+                    LibraryScreen(
+                        libraryState = libraryState,
+                        playerViewModel = playerViewModel,
+                        playlistViewModel = playlistViewModel,
+                        onNavigateToMenu = { route ->
+                            navController.navigate(route)
+                        },
+                        onOpenSettings = openSettings
+                    )
+                }
 
-            composable(Screen.LaguDiHP.route) {
-                LocalDeviceSongsScreen(
-                    libraryState = libraryState,
-                    requiredPermission = libraryViewModel.getRequiredPermission(),
-                    onPermissionGranted = libraryViewModel::muat,
-                    onPlaySong = handlePlaySong,
-                    onOpenAddToPlaylist = {
-                        isFromPlayerOptions = false
-                        songForOptions = it
-                    },
-                    onBack = { navController.popBackStack() }
-                )
-            }
+                composable(Screen.LaguDiHP.route) {
+                    LocalDeviceSongsScreen(
+                        libraryState = libraryState,
+                        requiredPermission = libraryViewModel.getRequiredPermission(),
+                        onPermissionGranted = libraryViewModel::muat,
+                        onPlaySong = handlePlaySong,
+                        onOpenAddToPlaylist = {
+                            isFromPlayerOptions = false
+                            songForOptions = it
+                        },
+                        onBack = { navController.popBackStack() }
+                    )
+                }
 
-            composable(Screen.DaftarPutarList.route) {
-                PlaylistsListScreen(
-                    playlistViewModel = playlistViewModel,
-                    onNavigateToPlaylist = { playlistId ->
-                        navController.navigate(Screen.DaftarPutar.createRoute(playlistId))
-                    },
-                    onBack = { navController.popBackStack() }
-                )
-            }
+                composable(Screen.DaftarPutarList.route) {
+                    PlaylistsListScreen(
+                        playlistViewModel = playlistViewModel,
+                        onNavigateToPlaylist = { playlistId ->
+                            navController.navigate(Screen.DaftarPutar.createRoute(playlistId))
+                        },
+                        onBack = { navController.popBackStack() }
+                    )
+                }
 
-            composable(Screen.LaguDisukai.route) {
-                FavoritesListScreen(
-                    playerViewModel = playerViewModel,
-                    onPlaySong = handlePlaySong,
-                    onOpenAddToPlaylist = {
-                        isFromPlayerOptions = false
-                        songForOptions = it
-                    },
-                    onBack = { navController.popBackStack() }
-                )
-            }
+                composable(Screen.LaguDisukai.route) {
+                    FavoritesListScreen(
+                        playerViewModel = playerViewModel,
+                        onPlaySong = handlePlaySong,
+                        onOpenAddToPlaylist = {
+                            isFromPlayerOptions = false
+                            songForOptions = it
+                        },
+                        onBack = { navController.popBackStack() }
+                    )
+                }
 
-            composable(Screen.RiwayatPutar.route) {
-                HistoryListScreen(
-                    playerViewModel = playerViewModel,
-                    onPlaySong = handlePlaySong,
-                    onOpenAddToPlaylist = {
-                        isFromPlayerOptions = false
-                        songForOptions = it
-                    },
-                    onBack = { navController.popBackStack() }
-                )
-            }
+                composable(Screen.RiwayatPutar.route) {
+                    HistoryListScreen(
+                        playerViewModel = playerViewModel,
+                        onPlaySong = handlePlaySong,
+                        onOpenAddToPlaylist = {
+                            isFromPlayerOptions = false
+                            songForOptions = it
+                        },
+                        onBack = { navController.popBackStack() }
+                    )
+                }
 
-            composable(Screen.Together.route) {
-                TogetherScreen()
-            }
+                composable(Screen.Together.route) {
+                    TogetherScreen()
+                }
 
-            composable(Screen.Cari.route) {
-                SearchScreen(
-                    initialMood = pendingMood,
-                    onMoodConsumed = { pendingMood = null },
-                    onPlaySong = handlePlaySong,
-                    onNavigateToArtist = { browseId ->
-                        navController.navigate(Screen.Artis.createRoute(browseId))
-                    },
-                    onNavigateToAlbum = { browseId ->
-                        navController.navigate(Screen.Album.createRoute(browseId))
-                    },
-                    onOpenAddToPlaylist = {
-                        isFromPlayerOptions = false
-                        songForOptions = it
-                    },
-                    onMoodSelected = { moodName ->
-                        navController.navigate(Screen.Mood.createRoute(moodName))
-                    }
-                )
-            }
+                composable(Screen.Cari.route) {
+                    SearchScreen(
+                        initialMood = pendingMood,
+                        onMoodConsumed = { pendingMood = null },
+                        onPlaySong = handlePlaySong,
+                        onNavigateToArtist = { browseId ->
+                            navController.navigate(Screen.Artis.createRoute(browseId))
+                        },
+                        onNavigateToAlbum = { browseId ->
+                            navController.navigate(Screen.Album.createRoute(browseId))
+                        },
+                        onOpenAddToPlaylist = {
+                            isFromPlayerOptions = false
+                            songForOptions = it
+                        },
+                        onMoodSelected = { moodName ->
+                            navController.navigate(Screen.Mood.createRoute(moodName))
+                        }
+                    )
+                }
 
-            composable(Screen.Mood.route) { backStackEntry ->
-                val moodName = backStackEntry.arguments?.getString("moodName") ?: return@composable
-                MoodScreen(
-                    moodName = moodName,
-                    onBack = { navController.popBackStack() },
-                    onNavigateToPlaylist = { browseId ->
-                        navController.navigate(Screen.OnlinePlaylist.createRoute(browseId))
-                    }
-                )
-            }
+                composable(Screen.Mood.route) { backStackEntry ->
+                    val moodName = backStackEntry.arguments?.getString("moodName") ?: return@composable
+                    MoodScreen(
+                        moodName = moodName,
+                        onBack = { navController.popBackStack() },
+                        onNavigateToPlaylist = { browseId ->
+                            navController.navigate(Screen.OnlinePlaylist.createRoute(browseId))
+                        }
+                    )
+                }
 
-            composable(Screen.OnlinePlaylist.route) { backStackEntry ->
-                val browseId = backStackEntry.arguments?.getString("browseId") ?: return@composable
-                OnlinePlaylistScreen(
-                    browseId = browseId,
-                    onBack = { navController.popBackStack() },
-                    onPlaySongs = { songs, index ->
-                        if (songs.isNotEmpty()) {
+                composable(Screen.OnlinePlaylist.route) { backStackEntry ->
+                    val browseId = backStackEntry.arguments?.getString("browseId") ?: return@composable
+                    OnlinePlaylistScreen(
+                        browseId = browseId,
+                        onBack = { navController.popBackStack() },
+                        onPlaySongs = { songs, index ->
+                            if (songs.isNotEmpty()) {
+                                requestNotificationPermissionIfNeeded()
+                                val targetSong = songs[index.coerceIn(0, songs.lastIndex)]
+                                playerViewModel.putar(targetSong, songs, QueueSource.LIST)
+                            }
+                        },
+                        onOpenAddToPlaylist = { song ->
+                            isFromPlayerOptions = false
+                            songForOptions = song
+                        }
+                    )
+                }
+
+                composable(Screen.Pengaturan.route) {
+                    SettingsScreen(
+                        isAutoRadioEnabled = isAutoRadioEnabled,
+                        onAutoRadioChanged = playerViewModel::setAutoRadioEnabled,
+                        // crossfadeSeconds tetap dikoleksi di atas untuk kompatibilitas,
+                        // tetapi pengaturannya sudah tidak ditampilkan atau dipakai lagi.
+                        autoMixEnabled = autoMixEnabled,
+                        onAutoMixChanged = playerViewModel::setAutoMixEnabled,
+                        autoMixMode = autoMixMode,
+                        onAutoMixModeChanged = playerViewModel::setAutoMixMode,
+                        autoMixPenuh = autoMixPenuh,
+                        onAutoMixPenuhChanged = playerViewModel::setAutoMixPenuh,
+                        isLyricsEnabled = isLyricsEnabled,
+                        onLyricsEnabledChanged = playerViewModel::setLyricsEnabled,
+                        animationsEnabled = animationsEnabled,
+                        onAnimationsEnabledChanged = playerViewModel::setAnimationsEnabled,
+                        sleepTimerState = sleepTimerState,
+                        onOpenTimer = { showTimerSheet = true },
+                        playerViewModel = playerViewModel,
+                        onBack = { navController.popBackStack() },
+                        onOpenCredit = { navController.navigate(Screen.Credit.route) }
+                    )
+                }
+
+                composable(Screen.Credit.route) {
+                    CreditScreen(
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(Screen.Artis.route) { backStackEntry ->
+                    val browseId = backStackEntry.arguments?.getString("browseId") ?: return@composable
+                    ArtistScreen(
+                        browseId = browseId,
+                        onBack = { navController.popBackStack() },
+                        onPlaySong = { song, list ->
                             requestNotificationPermissionIfNeeded()
-                            val targetSong = songs[index.coerceIn(0, songs.lastIndex)]
-                            playerViewModel.putar(targetSong, songs, QueueSource.LIST)
-                        }
-                    },
-                    onOpenAddToPlaylist = { song ->
-                        isFromPlayerOptions = false
-                        songForOptions = song
-                    }
-                )
-            }
-
-            composable(Screen.Pengaturan.route) {
-                SettingsScreen(
-                    isAutoRadioEnabled = isAutoRadioEnabled,
-                    onAutoRadioChanged = playerViewModel::setAutoRadioEnabled,
-                    // crossfadeSeconds tetap dikoleksi di atas untuk kompatibilitas,
-                    // tetapi pengaturannya sudah tidak ditampilkan atau dipakai lagi.
-                    autoMixEnabled = autoMixEnabled,
-                    onAutoMixChanged = playerViewModel::setAutoMixEnabled,
-                    autoMixMode = autoMixMode,
-                    onAutoMixModeChanged = playerViewModel::setAutoMixMode,
-                    autoMixPenuh = autoMixPenuh,
-                    onAutoMixPenuhChanged = playerViewModel::setAutoMixPenuh,
-                    isLyricsEnabled = isLyricsEnabled,
-                    onLyricsEnabledChanged = playerViewModel::setLyricsEnabled,
-                    animationsEnabled = animationsEnabled,
-                    onAnimationsEnabledChanged = playerViewModel::setAnimationsEnabled,
-                    sleepTimerState = sleepTimerState,
-                    onOpenTimer = { showTimerSheet = true },
-                    playerViewModel = playerViewModel,
-                    onBack = { navController.popBackStack() },
-                    onOpenCredit = { navController.navigate(Screen.Credit.route) }
-                )
-            }
-
-            composable(Screen.Credit.route) {
-                CreditScreen(
-                    onBack = { navController.popBackStack() }
-                )
-            }
-
-            composable(Screen.Artis.route) { backStackEntry ->
-                val browseId = backStackEntry.arguments?.getString("browseId") ?: return@composable
-                ArtistScreen(
-                    browseId = browseId,
-                    onBack = { navController.popBackStack() },
-                    onPlaySong = { song, list ->
-                        requestNotificationPermissionIfNeeded()
-                        playerViewModel.putar(song, list, QueueSource.LIST)
-                    },
-                    onPlayRadio = { song ->
-                        requestNotificationPermissionIfNeeded()
-                        playerViewModel.putar(song, listOf(song), QueueSource.RADIO)
-                    },
-                    onNavigateToAlbum = { albumBrowseId ->
-                        navController.navigate(Screen.Album.createRoute(albumBrowseId))
-                    },
-                    onNavigateToArtistSongs = { artistBrowseId, artistName ->
-                        val encodedName = Uri.encode(artistName)
-                        navController.navigate("artist/$artistBrowseId/songs?artistName=$encodedName")
-                    },
-                    onNavigateToArtistReleases = { artistBrowseId, artistName, isSingle ->
-                        val encodedName = Uri.encode(artistName)
-                        navController.navigate("artist/$artistBrowseId/releases?artistName=$encodedName&isSingle=$isSingle")
-                    },
-                    onOpenAddToPlaylist = {
-                        isFromPlayerOptions = false
-                        songForOptions = it
-                    },
-                    onNavigateToArtist = { artistBrowseId ->
-                        navController.navigate(Screen.Artis.createRoute(artistBrowseId))
-                    }
-                )
-            }
-
-            // ── RUTE BARU: Semua Rilisan Artis (Album / Single & EP) ──
-            composable(
-                route = "artist/{browseId}/releases?artistName={artistName}&isSingle={isSingle}",
-                arguments = listOf(
-                    navArgument("browseId") { type = NavType.StringType },
-                    navArgument("artistName") { type = NavType.StringType; defaultValue = "" },
-                    navArgument("isSingle") { type = NavType.BoolType; defaultValue = false }
-                )
-            ) { backStackEntry ->
-                val browseId = backStackEntry.arguments?.getString("browseId") ?: return@composable
-                val artistName = backStackEntry.arguments?.getString("artistName") ?: ""
-                val isSingle = backStackEntry.arguments?.getBoolean("isSingle") ?: false
-
-                ArtistReleasesScreen(
-                    artistBrowseId = browseId,
-                    artistName = artistName,
-                    isSingle = isSingle,
-                    onBack = { navController.popBackStack() },
-                    onNavigateToAlbum = { albumBrowseId ->
-                        navController.navigate(Screen.Album.createRoute(albumBrowseId))
-                    }
-                )
-            }
-
-            // ── RUTE BARU: Semua Lagu Artis ──
-            composable(
-                route = "artist/{browseId}/songs?artistName={artistName}",
-                arguments = listOf(
-                    navArgument("browseId") { type = NavType.StringType },
-                    navArgument("artistName") { type = NavType.StringType; defaultValue = "" }
-                )
-            ) { backStackEntry ->
-                val browseId = backStackEntry.arguments?.getString("browseId") ?: return@composable
-                val artistName = backStackEntry.arguments?.getString("artistName") ?: ""
-
-                ArtistSongsScreen(
-                    browseId = browseId,
-                    artistName = artistName,
-                    onBack = { navController.popBackStack() },
-                    onPlaySong = { song, list ->
-                        requestNotificationPermissionIfNeeded()
-                        playerViewModel.putar(song, list, QueueSource.LIST)
-                    },
-                    onOpenAddToPlaylist = {
-                        isFromPlayerOptions = false
-                        songForOptions = it
-                    }
-                )
-            }
-
-            composable(Screen.Album.route) { backStackEntry ->
-                val browseId = backStackEntry.arguments?.getString("browseId") ?: return@composable
-                AlbumScreen(
-                    browseId = browseId,
-                    onBack = { navController.popBackStack() },
-                    onPlaySongs = { songs, index ->
-                        if (songs.isNotEmpty()) {
+                            playerViewModel.putar(song, list, QueueSource.LIST)
+                        },
+                        onPlayRadio = { song ->
                             requestNotificationPermissionIfNeeded()
-                            val targetSong = songs[index.coerceIn(0, songs.lastIndex)]
-                            playerViewModel.putar(targetSong, songs, QueueSource.LIST)
+                            playerViewModel.putar(song, listOf(song), QueueSource.RADIO)
+                        },
+                        onNavigateToAlbum = { albumBrowseId ->
+                            navController.navigate(Screen.Album.createRoute(albumBrowseId))
+                        },
+                        onNavigateToArtistSongs = { artistBrowseId, artistName ->
+                            val encodedName = Uri.encode(artistName)
+                            navController.navigate("artist/$artistBrowseId/songs?artistName=$encodedName")
+                        },
+                        onNavigateToArtistReleases = { artistBrowseId, artistName, isSingle ->
+                            val encodedName = Uri.encode(artistName)
+                            navController.navigate("artist/$artistBrowseId/releases?artistName=$encodedName&isSingle=$isSingle")
+                        },
+                        onOpenAddToPlaylist = {
+                            isFromPlayerOptions = false
+                            songForOptions = it
+                        },
+                        onNavigateToArtist = { artistBrowseId ->
+                            navController.navigate(Screen.Artis.createRoute(artistBrowseId))
                         }
-                    },
-                    onNavigateToArtist = { artistBrowseId ->
-                        navController.navigate(Screen.Artis.createRoute(artistBrowseId))
-                    },
-                    onOpenAddToPlaylist = {
-                        isFromPlayerOptions = false
-                        songForOptions = it
-                    }
-                )
-            }
+                    )
+                }
 
-            composable(Screen.DaftarPutar.route) { backStackEntry ->
-                val idStr = backStackEntry.arguments?.getString("id")
-                val playlistId = idStr?.toLongOrNull() ?: return@composable
-                PlaylistScreen(
-                    playlistId = playlistId,
-                    playlistViewModel = playlistViewModel,
-                    onBack = { navController.popBackStack() },
-                    onPlaySong = { song, list ->
-                        requestNotificationPermissionIfNeeded()
-                        playerViewModel.putar(song, list, QueueSource.LIST)
-                    },
-                    onOpenAddToPlaylist = {
-                        isFromPlayerOptions = false
-                        songForOptions = it
-                    }
-                )
+                // ── RUTE BARU: Semua Rilisan Artis (Album / Single & EP) ──
+                composable(
+                    route = "artist/{browseId}/releases?artistName={artistName}&isSingle={isSingle}",
+                    arguments = listOf(
+                        navArgument("browseId") { type = NavType.StringType },
+                        navArgument("artistName") { type = NavType.StringType; defaultValue = "" },
+                        navArgument("isSingle") { type = NavType.BoolType; defaultValue = false }
+                    )
+                ) { backStackEntry ->
+                    val browseId = backStackEntry.arguments?.getString("browseId") ?: return@composable
+                    val artistName = backStackEntry.arguments?.getString("artistName") ?: ""
+                    val isSingle = backStackEntry.arguments?.getBoolean("isSingle") ?: false
+
+                    ArtistReleasesScreen(
+                        artistBrowseId = browseId,
+                        artistName = artistName,
+                        isSingle = isSingle,
+                        onBack = { navController.popBackStack() },
+                        onNavigateToAlbum = { albumBrowseId ->
+                            navController.navigate(Screen.Album.createRoute(albumBrowseId))
+                        }
+                    )
+                }
+
+                // ── RUTE BARU: Semua Lagu Artis ──
+                composable(
+                    route = "artist/{browseId}/songs?artistName={artistName}",
+                    arguments = listOf(
+                        navArgument("browseId") { type = NavType.StringType },
+                        navArgument("artistName") { type = NavType.StringType; defaultValue = "" }
+                    )
+                ) { backStackEntry ->
+                    val browseId = backStackEntry.arguments?.getString("browseId") ?: return@composable
+                    val artistName = backStackEntry.arguments?.getString("artistName") ?: ""
+
+                    ArtistSongsScreen(
+                        browseId = browseId,
+                        artistName = artistName,
+                        onBack = { navController.popBackStack() },
+                        onPlaySong = { song, list ->
+                            requestNotificationPermissionIfNeeded()
+                            playerViewModel.putar(song, list, QueueSource.LIST)
+                        },
+                        onOpenAddToPlaylist = {
+                            isFromPlayerOptions = false
+                            songForOptions = it
+                        }
+                    )
+                }
+
+                composable(Screen.Album.route) { backStackEntry ->
+                    val browseId = backStackEntry.arguments?.getString("browseId") ?: return@composable
+                    AlbumScreen(
+                        browseId = browseId,
+                        onBack = { navController.popBackStack() },
+                        onPlaySongs = { songs, index ->
+                            if (songs.isNotEmpty()) {
+                                requestNotificationPermissionIfNeeded()
+                                val targetSong = songs[index.coerceIn(0, songs.lastIndex)]
+                                playerViewModel.putar(targetSong, songs, QueueSource.LIST)
+                            }
+                        },
+                        onNavigateToArtist = { artistBrowseId ->
+                            navController.navigate(Screen.Artis.createRoute(artistBrowseId))
+                        },
+                        onOpenAddToPlaylist = {
+                            isFromPlayerOptions = false
+                            songForOptions = it
+                        }
+                    )
+                }
+
+                composable(Screen.DaftarPutar.route) { backStackEntry ->
+                    val idStr = backStackEntry.arguments?.getString("id")
+                    val playlistId = idStr?.toLongOrNull() ?: return@composable
+                    PlaylistScreen(
+                        playlistId = playlistId,
+                        playlistViewModel = playlistViewModel,
+                        onBack = { navController.popBackStack() },
+                        onPlaySong = { song, list ->
+                            requestNotificationPermissionIfNeeded()
+                            playerViewModel.putar(song, list, QueueSource.LIST)
+                        },
+                        onOpenAddToPlaylist = {
+                            isFromPlayerOptions = false
+                            songForOptions = it
+                        }
+                    )
+                }
             }
         }
 
-        // ── Geometri: jarak turun kartu pemutar sampai sejajar dengan mini player ──
+        // Geometri transisi mengikuti tepi atas kartu dok yang terukur.
         val navBarBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
-        val miniHeightPx = with(density) { 56.dp.toPx() }
-        val collapsedBottomPx = with(density) { (if (isMainTab) 84.dp else 12.dp).toPx() }
-        val travelPx = (rootHeightPx - navBarBottomPx - collapsedBottomPx - miniHeightPx).coerceAtLeast(1f)
-
-        // ── Spesifikasi animasi bersama (mati total jika animasi dimatikan di Pengaturan) ──
-        val offsetSpec: FiniteAnimationSpec<IntOffset> = if (shouldAnimate) {
-            spring(dampingRatio = Motion.Gentle.dampingRatio, stiffness = Motion.Gentle.stiffness)
-        } else {
-            snap()
-        }
-        val floatSpec: FiniteAnimationSpec<Float> = if (shouldAnimate) {
-            spring(dampingRatio = Motion.Gentle.dampingRatio, stiffness = Motion.Gentle.stiffness)
-        } else {
-            snap()
-        }
-        val slideUpEnter = slideInVertically(animationSpec = offsetSpec, initialOffsetY = { it }) +
-                fadeIn(animationSpec = floatSpec)
-        val slideDownExit = slideOutVertically(animationSpec = offsetSpec, targetOffsetY = { it }) +
-                fadeOut(animationSpec = floatSpec)
-
+        val dockTopFromBottomPx = with(density) { JarakBawahDok.toPx() } + cardHeightPx
+        val travelPx = (rootHeightPx - navBarBottomPx - dockTopFromBottomPx).coerceAtLeast(1f)
         // ── Kendali ekspansi pemutar ──
         val animateExpansionTo: (Boolean, Float) -> Unit = { expand, velocity ->
             isPlayerExpanded = expand
@@ -724,7 +671,6 @@ fun AppRoot(
         }
 
         // Tanpa lagu: pemutar tidak boleh terbuka
-        val hasSong = playerState.currentSong != null
         LaunchedEffect(hasSong) {
             if (!hasSong) {
                 isPlayerExpanded = false
@@ -732,94 +678,29 @@ fun AppRoot(
             }
         }
 
-        // Hanya berubah saat nilainya membalik, sehingga tidak merekomposisi tiap frame
         val showPlayerLayer by remember {
             derivedStateOf { isPlayerExpanded || expansion.value > 0.001f }
         }
-        val playerCoversNavBar by remember {
-            derivedStateOf { expansion.value > 0.5f }
-        }
-
-        // Navbar tampil hanya di tab utama dan saat pemutar penuh tidak menutupinya
-        val isNavBarVisible = isMainTab && !playerCoversNavBar
-
-        // MiniPlayer naik-turun halus mengikuti navbar (turun ke bawah saat collapsed)
-        val miniPlayerBottomPadding by animateDpAsState(
-            targetValue = when {
-                !isNavBarVisible -> 12.dp
-                isNavBarCollapsed -> 12.dp
-                else -> 84.dp
-            },
-            animationSpec = if (shouldAnimate) {
-                spring(dampingRatio = Motion.Gentle.dampingRatio, stiffness = Motion.Gentle.stiffness)
-            } else {
-                snap()
-            },
-            label = "mini_player_bottom_padding"
-        )
-
-        // Padding samping MiniPlayer saat collapsed agar berada di antara tombol Beranda (kiri) dan Cari (kanan)
-        val miniPlayerHorizontalPadding by animateDpAsState(
-            targetValue = if (isNavBarVisible && isNavBarCollapsed) 76.dp else 0.dp,
-            animationSpec = if (shouldAnimate) {
-                spring(dampingRatio = Motion.Gentle.dampingRatio, stiffness = Motion.Gentle.stiffness)
-            } else {
-                snap()
-            },
-            label = "mini_player_horizontal_padding"
-        )
-
-        MiniPlayer(
-            backdrop = appBackdrop,
-            song = playerState.currentSong,
-            isPlaying = playerState.isPlaying,
-            progress = playerState.progress,
-            isBuffering = playerState.isBuffering,
-            onOpenPlayer = { animateExpansionTo(true, 0f) },
-            onSwipeUp = { animateExpansionTo(true, 0f) },
-            onTogglePlayPause = {
-                requestNotificationPermissionIfNeeded()
-                playerViewModel.togglePlayPause()
-            },
-            onPrevious = {
-                requestNotificationPermissionIfNeeded()
-                playerViewModel.sebelumnya()
-            },
-            onNext = {
-                requestNotificationPermissionIfNeeded()
-                playerViewModel.berikutnya()
-            },
-            showSkipControls = !isNavBarCollapsed,
-            liquidGlassEnabled = liquidGlassEnabled,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = miniPlayerBottomPadding)
-                .padding(horizontal = miniPlayerHorizontalPadding)
-                .graphicsLayer { alpha = (1f - expansion.value / 0.35f).coerceIn(0f, 1f) }
-        )
-
-        // Navbar: posisi (align) HARUS dipasang pada AnimatedVisibility itu sendiri,
-        // bukan pada isinya, supaya tidak nyasar ke pojok kiri atas.
-        AnimatedVisibility(
-            visible = isNavBarVisible,
-            enter = slideUpEnter,
-            exit = slideDownExit,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 12.dp)
-        ) {
-            FloatingNavBar(
+        if (showDock) {
+            DokWhisper(
+                keadaan = keadaanDok,
+                tampilkanNavigasi = isMainTab,
                 currentRoute = currentRoute,
-                isCollapsed = isNavBarCollapsed,
-                backdrop = appBackdrop,
-                liquidGlassEnabled = liquidGlassEnabled,
-                onNavigateToTab = { screen ->
-                    if (isNavBarCollapsed) {
-                        // Jika dalam keadaan collapsed diklik, expand kembali
-                        isNavBarCollapsed = false
-                    }
+                song = playerState.currentSong,
+                isPlaying = playerState.isPlaying,
+                isBuffering = playerState.isBuffering,
+                progress = playerState.progress,
+                shouldAnimate = shouldAnimate,
+                onOpenPlayer = { animateExpansionTo(true, 0f) },
+                onTogglePlayPause = {
+                    requestNotificationPermissionIfNeeded()
+                    playerViewModel.togglePlayPause()
+                },
+                onNext = {
+                    requestNotificationPermissionIfNeeded()
+                    playerViewModel.berikutnya()
+                },
+                onNavigate = { screen ->
                     if (currentRoute != screen.route) {
                         navController.navigate(screen.route) {
                             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -827,10 +708,15 @@ fun AppRoot(
                             restoreState = true
                         }
                     }
-                }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = JarakBawahDok)
+                    .onSizeChanged { cardHeightPx = it.height }
+                    .graphicsLayer { alpha = (1f - expansion.value / 0.5f).coerceIn(0f, 1f) }
             )
         }
-
         // Kartu pemutar penuh: mengikuti jari, turun ke posisi mini player, naik lagi saat diketuk.
         // Pointer/nestedScroll dipasang SEBELUM graphicsLayer supaya koordinatnya tidak ikut bergeser.
         if (showPlayerLayer && hasSong) {

@@ -86,6 +86,7 @@ import coil.request.SuccessResult
 import com.example.whisper.data.model.AlbumSearchResult
 import com.example.whisper.data.model.SimilarArtist
 import com.example.whisper.data.model.Song
+import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.components.ThumbnailArt
 import com.example.whisper.ui.theme.Accent
@@ -393,7 +394,7 @@ private fun ArtistScreenContent(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         top = 0.dp,
-                        bottom = 120.dp + bottomInset
+                        bottom = LocalTinggiDok.current + bottomInset
                     )
                 ) {
                     item(key = "hero") {

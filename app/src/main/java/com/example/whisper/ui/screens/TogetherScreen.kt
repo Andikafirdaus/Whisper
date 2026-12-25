@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.whisper.together.ListenTogetherManager
 import com.example.whisper.together.TogetherStatus
+import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.theme.Accent
 import com.example.whisper.ui.theme.OnAccent
@@ -71,7 +72,7 @@ fun TogetherScreen() {
             .statusBarsPadding(),
         contentPadding = PaddingValues(
             top = 16.dp,
-            bottom = (164.dp + bottomInset + WindowInsets.ime.asPaddingValues().calculateBottomPadding()).coerceAtLeast(164.dp + bottomInset)
+            bottom = LocalTinggiDok.current + bottomInset + WindowInsets.ime.asPaddingValues().calculateBottomPadding()
         ),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {

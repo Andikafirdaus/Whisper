@@ -67,6 +67,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.whisper.data.local.getSongKey
 import com.example.whisper.data.model.OnlinePlaylistSearchResult
 import com.example.whisper.data.model.Song
+import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.components.AlbumArt
 import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.components.ThumbnailArt
@@ -131,7 +132,7 @@ fun HomeScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                bottom = (164.dp + bottomInset + imePadding).coerceAtLeast(164.dp + bottomInset)
+                bottom = LocalTinggiDok.current + bottomInset + imePadding
             ),
             verticalArrangement = Arrangement.spacedBy(28.dp)
         ) {

@@ -2,6 +2,9 @@ package com.example.whisper.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.whisper.data.model.AlbumSearchResult
+import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.components.ThumbnailArt
 import com.example.whisper.ui.theme.Accent
@@ -200,7 +204,7 @@ fun ArtistReleasesScreen(
                             start = 20.dp,
                             end = 20.dp,
                             top = 12.dp,
-                            bottom = 120.dp
+                            bottom = LocalTinggiDok.current + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                         ),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalArrangement = Arrangement.spacedBy(20.dp),

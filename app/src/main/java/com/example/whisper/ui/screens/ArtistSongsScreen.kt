@@ -46,6 +46,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.whisper.data.model.Song
+import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.components.ThumbnailArt
 import com.example.whisper.ui.theme.Accent
@@ -173,7 +174,7 @@ fun ArtistSongsScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
                                 top = 8.dp,
-                                bottom = 120.dp + bottomInset
+                                bottom = LocalTinggiDok.current + bottomInset
                             )
                         ) {
                             item(key = "header") {

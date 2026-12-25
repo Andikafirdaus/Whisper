@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.example.whisper.data.model.OnlinePlaylistSearchResult
+import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.theme.Accent
 import com.example.whisper.ui.theme.Background
@@ -161,7 +162,7 @@ fun MoodScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         top = 56.dp,
-                        bottom = 120.dp + bottomInset
+                        bottom = LocalTinggiDok.current + bottomInset
                     )
                 ) {
                     // Header Nama Suasana

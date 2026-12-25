@@ -2,6 +2,9 @@ package com.example.whisper.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.theme.*
 
 /**
@@ -44,7 +48,7 @@ fun CreditScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(bottom = 24.dp)
+            .padding(bottom = 24.dp + LocalTinggiDok.current + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
     ) {
         // Header dengan tombol kembali
         Row(

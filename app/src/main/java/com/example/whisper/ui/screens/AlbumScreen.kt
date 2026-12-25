@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.whisper.data.model.Song
 import com.example.whisper.utils.formatDurasi
+import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.components.ThumbnailArt
 import com.example.whisper.ui.theme.Accent
@@ -174,7 +175,7 @@ fun AlbumScreen(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        bottom = 120.dp + bottomInset
+                        bottom = LocalTinggiDok.current + bottomInset
                     )
                 ) {
                     // ── Header Gambar Full Width dengan Teks di Dalamnya ──
