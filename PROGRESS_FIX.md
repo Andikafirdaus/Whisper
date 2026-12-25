@@ -8,12 +8,12 @@
   - Pemakaian `SearchBarField` di layar lain (`LibraryScreen.kt`) tetap utuh dan kompatibel tanpa perubahan perilaku.
   - Saat masuk mode pencarian penuh, `focusRequester.requestFocus()` dan `keyboardController?.show()` dipanggil untuk memastikan kolom terfokus dan keyboard terbuka.
 - **File yang Diubah**:
-  1. `app/src/main/java/com/example/still_wave_music_player/ui/components/SearchBarField.kt` (Menghapus parameter `readOnly` dan `onClick` dari `SearchBarField`).
-  2. `app/src/main/java/com/example/still_wave_music_player/ui/screens/SearchScreen.kt` (Mengganti bar pencarian mode browse dengan Box clickable murni tanpa TextField, menambahkan `keyboardController?.show()` saat masuk mode cari).
-  3. `app/src/main/java/com/example/still_wave_music_player/data/repository/SearchHistoryRepository.kt` (Dari pengerjaan awal Tugas A).
-  4. `app/src/main/java/com/example/still_wave_music_player/data/remote/YouTubeMusicApi.kt` (Dari pengerjaan awal Tugas A).
-  5. `app/src/main/java/com/example/still_wave_music_player/ui/components/AppIcons.kt` (Dari pengerjaan awal Tugas A).
-  6. `app/src/main/java/com/example/still_wave_music_player/viewmodels/OnlineSearchViewModel.kt` (Dari pengerjaan awal Tugas A).
+  1. `app/src/main/java/com/example/whisper/ui/components/SearchBarField.kt` (Menghapus parameter `readOnly` dan `onClick` dari `SearchBarField`).
+  2. `app/src/main/java/com/example/whisper/ui/screens/SearchScreen.kt` (Mengganti bar pencarian mode browse dengan Box clickable murni tanpa TextField, menambahkan `keyboardController?.show()` saat masuk mode cari).
+  3. `app/src/main/java/com/example/whisper/data/repository/SearchHistoryRepository.kt` (Dari pengerjaan awal Tugas A).
+  4. `app/src/main/java/com/example/whisper/data/remote/YouTubeMusicApi.kt` (Dari pengerjaan awal Tugas A).
+  5. `app/src/main/java/com/example/whisper/ui/components/AppIcons.kt` (Dari pengerjaan awal Tugas A).
+  6. `app/src/main/java/com/example/whisper/viewmodels/OnlineSearchViewModel.kt` (Dari pengerjaan awal Tugas A).
 - **Apa yang Benar-benar Dijalankan dan Diuji**:
   - Build `./gradlew.bat assembleDebug` dijalankan dan sukses (`BUILD SUCCESSFUL in 40s`).
   - Verifikasi kode `LibraryScreen.kt` dan `SearchScreen.kt` yang memanggil `SearchBarField`.
@@ -25,7 +25,7 @@
 ## Perbaikan Bug Mode Lirik (Tumpang Tindih Header & Kontrol Pemutar)
 - **Status Build**: `BUILD SUCCESSFUL in 1m 59s` (perintah `.\gradlew.bat assembleDebug` berhasil).
 - **File yang Diubah**:
-  1. `app/src/main/java/com/example/still_wave_music_player/ui/screens/PlayerScreen.kt`
+  1. `app/src/main/java/com/example/whisper/ui/screens/PlayerScreen.kt`
 - **Ringkasan Perbaikan**:
   1. **Pembatasan Area Daftar Lirik**:
      - Di mode lirik (`showLyrics`), latar sampul album buram (`AlbumArt` + blur 50.dp + lapisan gelap hitam 55% tanpa gradien) dipertahankan memenuhi layar di latar belakang.
@@ -65,9 +65,9 @@
 ## Perbaikan Bug Pencarian Lirik Tersinkron LRCLIB (Lagu "sTraNgeRs" & Artis Gabungan)
 - **Status Build**: `BUILD SUCCESSFUL` (perintah `.\gradlew.bat assembleDebug`).
 - **File yang Diubah**:
-  1. `app/src/main/java/com/example/still_wave_music_player/data/remote/LrclibApi.kt`
-  2. `app/src/main/java/com/example/still_wave_music_player/data/repository/LyricsRepository.kt`
-  3. `app/src/main/java/com/example/still_wave_music_player/ui/screens/SettingsScreen.kt`
+  1. `app/src/main/java/com/example/whisper/data/remote/LrclibApi.kt`
+  2. `app/src/main/java/com/example/whisper/data/repository/LyricsRepository.kt`
+  3. `app/src/main/java/com/example/whisper/ui/screens/SettingsScreen.kt`
 - **Penyebab Masalah (Root Cause)**:
   - Pada implementasi sebelumnya, `LrclibApi` menyertakan nama album saat memanggil endpoint `/api/get` dan tidak menormalisasi nama artis dengan memotong artis kolaborator (seperti `"Bring Me The Horizon, POST H..."` atau `"feat."`), sehingga endpoint `/api/get` gagal (HTTP 404) karena album lokal berbeda dengan entri LRCLIB (di LRCLIB albumnya `"Singles"`).
   - Normalisasi judul dan artis sebelumnya tidak cukup bersih dan tidak melakukan pencarian bertingkat bertoleransi durasi, sehingga pencarian lirik tersinkron gagal dan alur jatuh ke sumber fallback polos (YouTube Music / plain lyrics).

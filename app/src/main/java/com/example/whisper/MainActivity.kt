@@ -1,0 +1,31 @@
+package com.example.whisper
+
+import android.graphics.Color as AndroidColor
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import com.example.whisper.ui.AppRoot
+import com.example.whisper.ui.theme.WhisperTheme
+
+/**
+ * Entry point utama aplikasi Whisper.
+ * Mengaktifkan tampilan edge-to-edge dengan bilah sistem transparan
+ * serta dukungan mode tema Gelap, Terang, dan Ikuti Sistem.
+ */
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        )
+        setContent {
+            // Whisper memakai tema gelap sebagai identitas visual tetap.
+            WhisperTheme(darkTheme = true) {
+                AppRoot()
+            }
+        }
+    }
+}

@@ -1,4 +1,4 @@
-package com.example.still_wave_music_player.ui.screens
+package com.example.whisper.ui.screens
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -89,26 +89,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.still_wave_music_player.data.model.LyricLine
-import com.example.still_wave_music_player.data.model.LyricsUiState
-import com.example.still_wave_music_player.data.model.Song
-import com.example.still_wave_music_player.together.ListenTogetherManager
-import com.example.still_wave_music_player.together.TogetherStatus
-import com.example.still_wave_music_player.ui.components.AlbumArt
-import com.example.still_wave_music_player.ui.components.AppIcons
-import com.example.still_wave_music_player.ui.components.ListenTogetherSheet
-import com.example.still_wave_music_player.ui.components.QueueSheet
-import com.example.still_wave_music_player.ui.theme.Accent
-import com.example.still_wave_music_player.ui.theme.Background
-import com.example.still_wave_music_player.ui.theme.DarkAppColors
-import com.example.still_wave_music_player.ui.theme.LocalAppColors
-import com.example.still_wave_music_player.ui.theme.Motion
-import com.example.still_wave_music_player.ui.theme.SurfaceHigh
-import com.example.still_wave_music_player.ui.theme.TextPrimary
-import com.example.still_wave_music_player.ui.theme.TextSecondary
-import com.example.still_wave_music_player.utils.DominantColorCalculator
-import com.example.still_wave_music_player.utils.formatDurasi
-import com.example.still_wave_music_player.viewmodels.RepeatMode
+import com.example.whisper.data.model.LyricLine
+import com.example.whisper.data.model.LyricsUiState
+import com.example.whisper.data.model.Song
+import com.example.whisper.together.ListenTogetherManager
+import com.example.whisper.together.TogetherStatus
+import com.example.whisper.ui.components.AlbumArt
+import com.example.whisper.ui.components.AppIcons
+import com.example.whisper.ui.components.ListenTogetherSheet
+import com.example.whisper.ui.components.QueueSheet
+import com.example.whisper.ui.theme.Accent
+import com.example.whisper.ui.theme.Background
+import com.example.whisper.ui.theme.DarkAppColors
+import com.example.whisper.ui.theme.LocalAppColors
+import com.example.whisper.ui.theme.Motion
+import com.example.whisper.ui.theme.SurfaceHigh
+import com.example.whisper.ui.theme.TextPrimary
+import com.example.whisper.ui.theme.TextSecondary
+import com.example.whisper.utils.DominantColorCalculator
+import com.example.whisper.utils.formatDurasi
+import com.example.whisper.viewmodels.RepeatMode
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)

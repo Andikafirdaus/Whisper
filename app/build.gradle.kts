@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.still_wave_music_player"
+    namespace = "com.example.whisper"
     compileSdk {
         version = release(37)
     }
