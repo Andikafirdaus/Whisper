@@ -182,6 +182,10 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        BagianAkun()
+
+        Spacer(modifier = Modifier.height(24.dp))
+
         SettingsSectionHeader("Pemutaran")
         SettingsCard {
             SettingsSwitchRow(

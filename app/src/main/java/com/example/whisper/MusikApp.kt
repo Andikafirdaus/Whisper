@@ -1,6 +1,7 @@
 package com.example.whisper
 
 import android.app.Application
+import com.example.whisper.akun.AkunRepository
 import com.example.whisper.data.remote.AppleMusicToken
 import com.example.whisper.data.remote.ArtistArtworkApi
 import java.io.File
@@ -11,5 +12,6 @@ class MusikApp : Application() {
         val dir = File(cacheDir, "artist-artwork")
         AppleMusicToken.cacheDir = dir
         ArtistArtworkApi.cacheDir = dir
+        AkunRepository.getInstance(this)
     }
 }
