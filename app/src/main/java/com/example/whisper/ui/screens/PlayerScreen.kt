@@ -95,7 +95,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.BlendMode
@@ -347,16 +346,6 @@ fun PlayerScreen(
             derivedStateOf { showLyrics || lyricsEnterProgress > 0.001f }
         }
 
-        val lyricsBottomPadding by animateDpAsState(
-            targetValue = if (!showLyrics || isControlsVisible) {
-                with(density) { currentControlsHeightPx.toDp() }
-            } else {
-                0.dp
-            },
-            animationSpec = if (animationsEnabled) tween(300) else snap(),
-            label = "LyricsBottomPadding"
-        )
-
         val togetherState by ListenTogetherManager.uiState.collectAsState()
         val isTogetherConnected = togetherState.status == TogetherStatus.Terhubung
 
@@ -390,14 +379,86 @@ fun PlayerScreen(
             interactionTrigger++
         }
 
-        val panelBg = Background
         val mainScreen = !showLyrics && !showQueue
 
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
-                .background(if (mainScreen) PlayerBackground else panelBg)
+                .background(PlayerBackground)
         ) {
+            if (!mainScreen) {
+                PlayerSheet(
+                    song = song,
+                    topInset = maxOf(96.dp, statusTop + 24.dp),
+                    isPlaying = isPlaying,
+                    isBuffering = isBuffering,
+                    showLyrics = showLyrics,
+                    showQueue = showQueue,
+                    isLyricsEnabled = isLyricsEnabled,
+                    isTogetherConnected = isTogetherConnected,
+                    controlsVisible = !showLyrics || isControlsVisible,
+                    onClose = if (showLyrics) toggleLyrics else toggleQueue,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onToggleLyrics = toggleLyrics,
+                    onOpenTogether = { showTogetherSheet = true },
+                    onToggleQueue = toggleQueue,
+                    onNavigateToArtist = onNavigateToArtist,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = ((expansion() - 0.1f) / 0.4f).coerceIn(0f, 1f)
+                    }
+                ) {
+                    // 2. Lirik: naik dari bawah, memudar masuk, buram -> tajam
+                    if (lyricsLayerVisible) {
+                        LyricsArea(
+                            song = song,
+                            lyricsState = lyricsState,
+                            currentPositionMs = currentPositionMs,
+                            showLyrics = showLyrics,
+                            animationsEnabled = animationsEnabled,
+                            onToggleControls = {
+                                isControlsVisible = !isControlsVisible
+                                interactionTrigger++
+                            },
+                            onSeekToPosition = { timeMs ->
+                                onSeekToPosition(timeMs)
+                                interactionTrigger++
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clipToBounds()
+                                .graphicsLayer {
+                                    val p = lyricsEnterProgress
+                                    alpha = p
+                                    translationY = (1f - p) * 48.dp.toPx()
+                                    if (animationsEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        val blurPx = lyricsBlur.toPx()
+                                        if (blurPx > 0.5f) {
+                                            renderEffect = BlurEffect(blurPx, blurPx, TileMode.Decal)
+                                        }
+                                    }
+                                }
+                        )
+                    }
+                    if (queueLayerVisible) {
+                        QueueContent(
+                            currentSong = song,
+                            queue = queue,
+                            isRadioQueue = isRadioQueue,
+                            onJumpTo = onJumpToQueue,
+                            onRemove = onRemoveFromQueue,
+                            onClearQueue = onClearQueue,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clipToBounds()
+                                .graphicsLayer {
+                                    alpha = queueEnterProgress
+                                    translationY = (1f - queueEnterProgress) * 36.dp.toPx()
+                                }
+                        )
+                    }
+                }
+                return@BoxWithConstraints
+            }
             val screenHeightPx = with(density) { maxHeight.toPx() }
             val screenWidthPx = with(density) { maxWidth.toPx() }
             val statusTopPx = with(density) { statusTop.toPx() }
@@ -603,89 +664,13 @@ fun PlayerScreen(
                             .border(1.dp, PlayerForeground.copy(alpha = 0.3f), pill)
                             .padding(horizontal = 14.dp, vertical = 5.dp)
                     )
-                } else Text(
-                    text = "Memutar dari ${song.album ?: song.artist}",
-                    color = Color.White.copy(alpha = 0.9f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.45f),
-                            offset = Offset(0f, 1f),
-                            blurRadius = 4f
-                        )
-                    ),
-                    modifier = Modifier.padding(horizontal = 24.dp)
-                )
-            }
-
-            // Isi lain (lirik, judul, kontrol) memudar bersama kartu; sampul tetap terlihat sampai jadi thumbnail
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = ((expansion() - 0.1f) / 0.4f).coerceIn(0f, 1f) }
-            ) {
-                // 2. Lirik: naik dari bawah, memudar masuk, buram -> tajam
-                if (lyricsLayerVisible) {
-                    LyricsArea(
-                        song = song,
-                        lyricsState = lyricsState,
-                        currentPositionMs = currentPositionMs,
-                        showLyrics = showLyrics,
-                        animationsEnabled = animationsEnabled,
-                        onToggleControls = {
-                            isControlsVisible = !isControlsVisible
-                            interactionTrigger++
-                        },
-                        onSeekToPosition = { timeMs ->
-                            onSeekToPosition(timeMs)
-                            interactionTrigger++
-                        },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = statusTop + 72.dp, bottom = lyricsBottomPadding)
-                            .clipToBounds()
-                            .graphicsLayer {
-                                val p = lyricsEnterProgress
-                                alpha = p
-                                translationY = (1f - p) * 48.dp.toPx()
-                                if (animationsEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    val blurPx = lyricsBlur.toPx()
-                                    if (blurPx > 0.5f) {
-                                        renderEffect = BlurEffect(blurPx, blurPx, TileMode.Decal)
-                                    }
-                                }
-                            }
-                    )
                 }
-
-                if (queueLayerVisible) {
-                    QueueContent(
-                        currentSong = song,
-                        queue = queue,
-                        isRadioQueue = isRadioQueue,
-                        onJumpTo = onJumpToQueue,
-                        onRemove = onRemoveFromQueue,
-                        onClearQueue = onClearQueue,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = statusTop + 72.dp, bottom = lyricsBottomPadding)
-                            .clipToBounds()
-                            .graphicsLayer {
-                                alpha = queueEnterProgress
-                                translationY = (1f - queueEnterProgress) * 36.dp.toPx()
-                            }
-                    )
-                }
-
             }
 
             // 3. Judul, artis, tombol: satu baris yang berpindah dari bawah sampul ke header,
             //    dan saat kartu ditutup meluncur ke posisi teks mini player. Berada di luar
             //    wrapper pemudar supaya tetap terlihat sampai tiba di mini player.
-            if (!mainScreen || expansion() < 0.5f) MorphingTitleRow(
+            if (expansion() < 0.5f) MorphingTitleRow(
                 expansion = expansion,
                 song = song,
                 isFavorite = isFavorite,
@@ -725,26 +710,6 @@ fun PlayerScreen(
                                     if (!showLyrics || isProgressBarVisible) {
                                         fullControlsHeightPx = size.height
                                     }
-                                }
-                            }
-                            .drawBehind {
-                                val m = if (mainScreen) 0f else morphProgress
-                                if (m > 0.001f) {
-                                    val fadePx = 28.dp.toPx()
-                                    drawRect(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                panelBg.copy(alpha = 0f),
-                                                panelBg
-                                            ),
-                                            startY = -fadePx,
-                                            endY = 0f
-                                        ),
-                                        topLeft = Offset(0f, -fadePx),
-                                        size = Size(size.width, fadePx),
-                                        alpha = m
-                                    )
-                                    drawRect(panelBg, alpha = m)
                                 }
                             }
                     ) {
@@ -1686,18 +1651,7 @@ private fun PlayerPlaybackControls(
 
     if (mainScreen) {
         Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
-        val pill = RoundedCornerShape(34.dp)
-        Row(
-            modifier = Modifier.fillMaxWidth().height(64.dp).clip(pill)
-                .background(PlayerSurface).border(1.dp, PlayerOutline, pill)
-        ) {
-            PlayerPanelAction("Lirik", IkonPemutar.Lirik, Modifier.weight(1f),
-                enabled = isLyricsEnabled, onClick = onToggleLyrics)
-            PlayerPanelAction("Bareng", IkonPemutar.Bareng, Modifier.weight(1f),
-                active = isTogetherConnected, onClick = onOpenTogether)
-            PlayerPanelAction("Antrean", IkonPemutar.Antrean, Modifier.weight(1f),
-                onClick = onOpenQueue)
-        }
+        PlayerActionPill(isLyricsEnabled, isTogetherConnected, onToggleLyrics, onOpenTogether, onOpenQueue)
         return
     }
 
@@ -1750,21 +1704,138 @@ private fun PlayerPlaybackControls(
 }
 
 @Composable
+private fun PlayerSheet(
+    song: Song,
+    topInset: Dp,
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    showLyrics: Boolean,
+    showQueue: Boolean,
+    isLyricsEnabled: Boolean,
+    isTogetherConnected: Boolean,
+    controlsVisible: Boolean,
+    onClose: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onToggleLyrics: () -> Unit,
+    onOpenTogether: () -> Unit,
+    onToggleQueue: () -> Unit,
+    onNavigateToArtist: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Box(modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().height(300.dp)) {
+            AlbumArt(song, Modifier.fillMaxSize(), RoundedCornerShape(0.dp), sizeDp = 300.dp)
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                listOf(PlayerBackground.copy(alpha = 0.5f), PlayerBackground)
+            )))
+        }
+        val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        Column(
+            Modifier.fillMaxSize().padding(top = topInset)
+                .shadow(12.dp, shape, clip = false).clip(shape).navigationBarsPadding()
+                .background(PlayerBackground).border(1.dp, PlayerOutline, shape)
+        ) {
+            Box(
+                Modifier.align(Alignment.CenterHorizontally).size(width = 72.dp, height = 32.dp)
+                    .pointerInput(onClose) {
+                        var drag = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { drag = 0f },
+                            onVerticalDrag = { change, delta -> change.consume(); drag += delta },
+                            onDragEnd = { if (drag >= 24.dp.toPx()) onClose() }
+                        )
+                    }
+                    .clickable(role = Role.Button, onClickLabel = "Tutup panel", onClick = onClose)
+                    .semantics { contentDescription = "Tutup panel" }
+                    .padding(top = 10.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Box(Modifier.size(width = 44.dp, height = 5.dp).background(PlayerForeground, CircleShape))
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                AlbumArt(song, Modifier.size(56.dp), RoundedCornerShape(12.dp), sizeDp = 56.dp)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(song.title, color = PlayerForeground, fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(song.artist, color = PlayerSecondary, fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable(enabled = song.artistBrowseId != null) {
+                            song.artistBrowseId?.let(onNavigateToArtist)
+                        })
+                }
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(44.dp).background(PlayerForeground, CircleShape))
+                    IconButton(onClick = onTogglePlayPause) {
+                        if (isBuffering) {
+                            CircularProgressIndicator(Modifier.size(22.dp), color = PlayerBackground, strokeWidth = 2.dp)
+                        } else {
+                            Icon(if (isPlaying) IkonPemutar.Jeda else IkonPemutar.Putar,
+                                contentDescription = if (isPlaying) "Jeda" else "Putar",
+                                tint = PlayerBackground, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp).clipToBounds()) {
+                content()
+                if (showQueue) Box(Modifier.matchParentSize().panelContentFade())
+            }
+            AnimatedVisibility(visible = controlsVisible, enter = fadeIn(), exit = fadeOut()) {
+                PlayerActionPill(isLyricsEnabled, isTogetherConnected, onToggleLyrics, onOpenTogether,
+                    onToggleQueue, Modifier.fillMaxWidth()
+                        .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 28.dp),
+                    lyricsSelected = showLyrics, queueSelected = showQueue)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerActionPill(
+    isLyricsEnabled: Boolean,
+    isTogetherConnected: Boolean,
+    onToggleLyrics: () -> Unit,
+    onOpenTogether: () -> Unit,
+    onToggleQueue: () -> Unit,
+    modifier: Modifier = Modifier,
+    lyricsSelected: Boolean = false,
+    queueSelected: Boolean = false
+) {
+    val pill = RoundedCornerShape(34.dp)
+    Row(modifier.fillMaxWidth().height(64.dp).clip(pill)
+        .background(PlayerSurface).border(1.dp, PlayerOutline, pill)
+        .padding(if (lyricsSelected || queueSelected) 8.dp else 0.dp)) {
+        PlayerPanelAction("Lirik", IkonPemutar.Lirik, Modifier.weight(1f),
+            enabled = isLyricsEnabled, selected = lyricsSelected, onClick = onToggleLyrics)
+        PlayerPanelAction("Bareng", IkonPemutar.Bareng, Modifier.weight(1f),
+            active = isTogetherConnected, onClick = onOpenTogether)
+        PlayerPanelAction("Antrean", IkonPemutar.Antrean, Modifier.weight(1f),
+            selected = queueSelected, onClick = onToggleQueue)
+    }
+}
+
+@Composable
 private fun PlayerPanelAction(
     label: String,
     icon: ImageVector,
     modifier: Modifier,
     enabled: Boolean = true,
     active: Boolean = false,
+    selected: Boolean = false,
     onClick: () -> Unit
 ) {
     val tint = when {
+        selected -> PlayerBackground
         !enabled -> PlayerSecondary.copy(alpha = 0.55f)
         active -> PlayerForeground
         else -> PlayerSecondary
     }
     Column(
-        modifier = modifier.fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        modifier = modifier.fillMaxHeight()
+            .then(if (selected) Modifier.background(PlayerForeground, RoundedCornerShape(26.dp)) else Modifier)
+            .clip(RoundedCornerShape(26.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
     ) {
@@ -1924,28 +1995,16 @@ private fun LyricsContent(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .panelContentFade()
                             .verticalScroll(scrollState)
                             .padding(
                                 start = 24.dp,
                                 end = 24.dp,
-                                top = 24.dp,
+                                top = 28.dp,
                                 bottom = bottomPadding
-                            )
-                    ) {
-                        Text(
-                            text = if (lyricsState.source.isNotBlank()) {
-                                "Sumber: ${lyricsState.source} · Lirik biasa (tidak tersinkron)"
-                            } else {
-                                "Lirik tidak tersinkron"
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 12.sp,
-                                color = TextSecondary.copy(alpha = 0.7f),
-                                fontWeight = FontWeight.Medium
                             ),
-                            modifier = Modifier.padding(bottom = 16.dp)
-                        )
-
+                        verticalArrangement = Arrangement.spacedBy(22.dp)
+                    ) {
                         plainLines.forEachIndexed { index, lineText ->
                             val lineModifier = if (!isAnimationFinished && index < 12) {
                                 val lineProgress = calculateLineProgress(animProgress.value, index)
@@ -1960,15 +2019,23 @@ private fun LyricsContent(
                                 text = if (lineText.isEmpty()) " " else lineText,
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontFamily = FontFamily.SansSerif,
-                                    fontSize = 18.sp,
-                                    lineHeight = 26.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = TextPrimary
+                                    fontSize = 22.sp,
+                                    lineHeight = 28.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PlayerForeground
                                 ),
                                 modifier = lineModifier.fillMaxWidth()
                             )
                         }
                     }
+                    LyricsSourcePill(
+                        text = if (lyricsState.source.isNotBlank()) {
+                            "Sumber: ${lyricsState.source} · Lirik biasa (tidak tersinkron)"
+                        } else {
+                            "Lirik tidak tersinkron"
+                        },
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                    )
                 }
             }
             is LyricsUiState.Synced -> {
@@ -1995,14 +2062,14 @@ private fun LyricsContent(
 
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().panelContentFade(),
                         contentPadding = PaddingValues(
                             top = anchorOffsetDp,
                             bottom = bottomPaddingDp,
-                            start = 32.dp,
-                            end = 32.dp
+                            start = 24.dp,
+                            end = 24.dp
                         ),
-                        verticalArrangement = Arrangement.spacedBy(32.dp),
+                        verticalArrangement = Arrangement.spacedBy(22.dp),
                         horizontalAlignment = Alignment.Start
                     ) {
                         itemsIndexed(lines) { index, line ->
@@ -2017,7 +2084,7 @@ private fun LyricsContent(
                             }
                             LyricLine(
                                 line = line,
-                                isActive = index == activeIndex,
+                                distance = kotlin.math.abs(index - activeIndex),
                                 index = index,
                                 onClick = { onSeekToPosition(line.timeMs) },
                                 modifier = lineModifier
@@ -2025,21 +2092,13 @@ private fun LyricsContent(
                         }
                     }
 
-                    // Label sumber di sudut atas area lirik
-                    Text(
+                    LyricsSourcePill(
                         text = if (lyricsState.source.isNotBlank()) {
-                            "Sumber: ${lyricsState.source} · Tersinkron"
+                            "Sumber: ${lyricsState.source} • Tersinkron"
                         } else {
                             "Tersinkron"
                         },
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 12.sp,
-                            color = TextSecondary.copy(alpha = 0.7f),
-                            fontWeight = FontWeight.Medium
-                        ),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(start = 32.dp, top = 8.dp)
+                        modifier = Modifier.align(Alignment.BottomEnd)
                     )
                 }
             }
@@ -2047,16 +2106,54 @@ private fun LyricsContent(
     }
 }
 
+private fun Modifier.panelContentFade() = drawWithContent {
+    drawContent()
+    val top = 60.dp.toPx().coerceAtMost(size.height / 2f)
+    val bottom = 80.dp.toPx().coerceAtMost(size.height / 2f)
+    if (top > 0f) {
+        drawRect(
+            Brush.verticalGradient(listOf(PlayerBackground, Color.Transparent), endY = top),
+            size = Size(size.width, top)
+        )
+        drawRect(
+            Brush.verticalGradient(listOf(Color.Transparent, PlayerBackground), startY = size.height - bottom),
+            topLeft = Offset(0f, size.height - bottom),
+            size = Size(size.width, bottom)
+        )
+    }
+}
+
+@Composable
+private fun LyricsSourcePill(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        color = PlayerSecondary,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.5.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.padding(start = 24.dp, end = 24.dp, bottom = 16.dp)
+            .background(PlayerSurface, CircleShape).border(1.dp, PlayerOutline, CircleShape)
+            .padding(horizontal = 12.dp, vertical = 5.dp)
+    )
+}
+
 @Composable
 private fun LyricLine(
     line: LyricLine,
-    isActive: Boolean,
+    distance: Int,
     index: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val textColor by animateColorAsState(
-        targetValue = if (isActive) TextPrimary else TextSecondary.copy(alpha = 0.3f),
+        targetValue = when (distance) {
+            0 -> PlayerForeground
+            1 -> Color(0xFF6B6B73)
+            2 -> Color(0xFF3F3F46)
+            else -> PlayerOutline
+        },
         animationSpec = spring(
             dampingRatio = 0.8f,
             stiffness = 400f
@@ -2069,17 +2166,16 @@ private fun LyricLine(
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .clickable { onClick() }
-            .padding(vertical = 4.dp)
     ) {
         Text(
             text = line.text,
             style = MaterialTheme.typography.bodyLarge.copy(
                 fontFamily = FontFamily.SansSerif,
-                fontSize = 42.sp,
+                fontSize = if (distance == 0) 30.sp else 22.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-1).sp,
                 color = textColor,
-                lineHeight = 52.sp
+                lineHeight = if (distance == 0) 39.sp else 28.sp
             )
         )
         line.background?.takeIf { it.isNotBlank() }?.let { background ->
@@ -2087,10 +2183,10 @@ private fun LyricLine(
                 text = background,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontFamily = FontFamily.SansSerif,
-                    fontSize = 24.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
                     color = textColor.copy(alpha = 0.65f),
-                    lineHeight = 30.sp
+                    lineHeight = 24.sp
                 )
             )
         }
