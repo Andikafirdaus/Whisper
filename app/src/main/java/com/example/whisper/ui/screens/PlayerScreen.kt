@@ -174,6 +174,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.util.lerp
 import kotlin.math.roundToInt
 
+private val PlayerBackground = Color(0xFF0B0B0F)
+private val PlayerForeground = Color(0xFFF5F5F7)
+private val PlayerSecondary = Color(0xFFA1A1A9)
+private val PlayerSurface = Color(0xFF1C1C21)
+private val PlayerOutline = Color(0xFF2C2C32)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreen(
@@ -384,11 +390,12 @@ fun PlayerScreen(
         }
 
         val panelBg = Background
+        val mainScreen = !showLyrics && !showQueue
 
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
-                .background(Background)
+                .background(if (mainScreen) PlayerBackground else panelBg)
         ) {
             val screenHeightPx = with(density) { maxHeight.toPx() }
             val screenWidthPx = with(density) { maxWidth.toPx() }
@@ -397,8 +404,10 @@ fun PlayerScreen(
             val rowHeightPx = with(density) { rowHeight.toPx() }
             val headerHeightPx = with(density) { 56.dp.toPx() }
             val sideInset = 26.dp
+            val coverHeight = maxHeight * 0.66f
+            val compact = maxHeight <= 640.dp
             val artWidthPx = screenWidthPx
-            val artHeightPx = screenWidthPx
+            val artHeightPx = if (mainScreen) with(density) { coverHeight.toPx() } else screenWidthPx
             val artLeftPx = 0f
             val artTopPx = 0f
             // Pusat metadata berada setelah fade sampul, bukan di tengah sisa layar.
@@ -410,11 +419,11 @@ fun PlayerScreen(
             // agar seluruh halaman tetap mengambil warna dari lagu tanpa hard edge.
             // Backdrop hasil bake 56px: crossfade antar lagu, lalu diperbesar centerCrop.
             Crossfade(
-                targetState = backdrop,
+                targetState = if (mainScreen) null else backdrop,
                 animationSpec = tween(500),
                 modifier = Modifier
                     .matchParentSize()
-                    .graphicsLayer { alpha = 1f - 0.65f * morphProgress },
+                    .graphicsLayer { alpha = if (mainScreen) 0f else 1f - 0.65f * morphProgress },
                 label = "artwork_backdrop_crossfade"
             ) { baked ->
                 // Pakai fillMaxSize(), bukan matchParentSize(): isi Crossfade berada dalam Box.
@@ -474,20 +483,24 @@ fun PlayerScreen(
             // 1. Sampul besar full-bleed: menyentuh tepi kiri/kanan dan menembus status bar,
             //    dengan tepi bawah yang melebur ke latar blur (tanpa garis potong).
             if (videoTampil && !layarPenuh) {
-                if (!showLyrics && !showQueue && expansion() >= 0.99f) {
+                if (mainScreen && expansion() >= 0.99f) {
                     Box(
-                        modifier = Modifier.fillMaxWidth().height(maxWidth),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height((maxHeight - with(density) {
+                                currentControlsHeightPx.toDp()
+                            }).coerceAtLeast(0.dp))
+                            .padding(top = statusTop + 58.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Box(Modifier.aspectRatio(rasio)) {
-                            PermukaanVideo(rasio, onPasangLayarVideo, onLepasLayarVideo)
-                            Row(
-                                modifier = Modifier.align(Alignment.BottomEnd),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                MenuKualitasVideo(tinggiVideoDipilih, tinggiVideo, onPilihKualitasVideo)
-                                IkonLayarPenuh(keluar = false, onClick = { layarPenuh = true })
-                            }
+                        PermukaanVideo(rasio, onPasangLayarVideo, onLepasLayarVideo)
+                        Row(
+                            modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp)
+                                .background(PlayerBackground, RoundedCornerShape(20.dp)),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            MenuKualitasVideo(tinggiVideoDipilih, tinggiVideo, onPilihKualitasVideo)
+                            IkonLayarPenuh(keluar = false, onClick = { layarPenuh = true })
                         }
                     }
                 }
@@ -514,8 +527,7 @@ fun PlayerScreen(
                             val e = expansion().coerceIn(0f, 1f)
                             shape = RoundedCornerShape(lerp(10.dp.toPx(), 0.dp.toPx(), e))
                             clip = true
-                            // Wajib: DstIn tidak boleh menghapus latar di belakang sampul.
-                            compositingStrategy = CompositingStrategy.Offscreen
+                            if (!mainScreen) compositingStrategy = CompositingStrategy.Offscreen
                         }
                         .drawWithContent {
                             drawContent()
@@ -523,16 +535,25 @@ fun PlayerScreen(
                             val stops = Array(17) { i ->
                                 val t = i / 16f
                                 val s = t * t * t * (t * (t * 6f - 15f) + 10f)
-                                t to Color.Black.copy(alpha = 1f - s)
+                                t to if (mainScreen) PlayerBackground.copy(alpha = s)
+                                    else Color.Black.copy(alpha = 1f - s)
                             }
                             drawRect(
                                 brush = Brush.verticalGradient(
                                     colorStops = stops,
-                                    startY = size.height * (1f - 0.42f),
-                                    endY = size.height
+                                    startY = size.height * (if (mainScreen) 0.36f else 0.58f),
+                                    endY = size.height * (if (mainScreen) 0.92f else 1f)
                                 ),
-                                blendMode = BlendMode.DstIn
+                                blendMode = if (mainScreen) BlendMode.SrcOver else BlendMode.DstIn
                             )
+                            if (mainScreen) {
+                                drawRect(
+                                    Brush.verticalGradient(
+                                        colors = listOf(Color.Black.copy(alpha = 0.4f), Color.Transparent),
+                                        endY = size.height * 0.18f
+                                    )
+                                )
+                            }
                         }
                 ) {
                     AlbumArt(
@@ -543,7 +564,7 @@ fun PlayerScreen(
                         customSizePx = 1200
                     )
                     if (itemVideo && !showLyrics && !showQueue && expansion() >= 0.99f) {
-                        Box(Modifier.align(Alignment.BottomEnd)) {
+                        Box(Modifier.align(Alignment.TopEnd).padding(top = statusTop + 58.dp, end = 12.dp)) {
                             MenuKualitasVideo(tinggiVideoDipilih, tinggiVideo, onPilihKualitasVideo)
                         }
                     }
@@ -560,13 +581,28 @@ fun PlayerScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .width(42.dp)
+                        .width(if (mainScreen) 44.dp else 42.dp)
                         .height(5.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(Color.White.copy(alpha = 0.85f))
+                        .background(if (mainScreen) PlayerForeground else Color.White.copy(alpha = 0.85f))
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(
+                if (mainScreen) {
+                    val pill = RoundedCornerShape(20.dp)
+                    Text(
+                        text = "SEDANG DIPUTAR",
+                        color = PlayerForeground,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 2.sp
+                        ),
+                        modifier = Modifier.clip(pill)
+                            .background(PlayerBackground.copy(alpha = 0.72f))
+                            .border(1.dp, PlayerForeground.copy(alpha = 0.3f), pill)
+                            .padding(horizontal = 14.dp, vertical = 5.dp)
+                    )
+                } else Text(
                     text = "Memutar dari ${song.album ?: song.artist}",
                     color = Color.White.copy(alpha = 0.9f),
                     maxLines = 1,
@@ -648,7 +684,7 @@ fun PlayerScreen(
             // 3. Judul, artis, tombol: satu baris yang berpindah dari bawah sampul ke header,
             //    dan saat kartu ditutup meluncur ke posisi teks mini player. Berada di luar
             //    wrapper pemudar supaya tetap terlihat sampai tiba di mini player.
-            MorphingTitleRow(
+            if (!mainScreen || expansion() < 0.5f) MorphingTitleRow(
                 expansion = expansion,
                 song = song,
                 isFavorite = isFavorite,
@@ -691,7 +727,7 @@ fun PlayerScreen(
                                 }
                             }
                             .drawBehind {
-                                val m = morphProgress
+                                val m = if (mainScreen) 0f else morphProgress
                                 if (m > 0.001f) {
                                     val fadePx = 28.dp.toPx()
                                     drawRect(
@@ -717,7 +753,19 @@ fun PlayerScreen(
                                 .navigationBarsPadding()
                                 .padding(horizontal = 24.dp, vertical = 8.dp)
                         ) {
+                            if (mainScreen) {
+                                MainPlayerTitle(
+                                    song = song,
+                                    isFavorite = isFavorite,
+                                    onToggleFavorite = onToggleFavorite,
+                                    onOpenMenu = onOpenAddToPlaylist,
+                                    onNavigateToArtist = onNavigateToArtist
+                                )
+                                Spacer(Modifier.height(if (compact) 4.dp else 12.dp))
+                            }
                             PlayerPlaybackControls(
+                                mainScreen = mainScreen,
+                                compact = compact,
                                 song = song,
                                 progress = progress,
                                 isProgressBarVisible = !showLyrics || isProgressBarVisible,
@@ -1113,33 +1161,57 @@ private fun MorphingTitleRow(
 }
 
 @Composable
-private fun MorphCircleButton(
-    icon: ImageVector,
-    contentDescription: String,
-    tint: Color,
-    circleAlpha: Float,
-    onClick: () -> Unit
+private fun MainPlayerTitle(
+    song: Song,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onOpenMenu: () -> Unit,
+    onNavigateToArtist: (String) -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = circleAlpha)),
-        contentAlignment = Alignment.Center
-    ) {
-        BouncyIconButton(
-            icon = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            onClick = onClick,
-            iconSize = 22.dp,
-            minTouchSize = 44.dp
-        )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = song.title,
+                color = PlayerForeground,
+                fontSize = 28.sp,
+                lineHeight = 32.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = song.artist,
+                color = PlayerSecondary,
+                fontSize = 16.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable(enabled = song.artistBrowseId != null) {
+                    song.artistBrowseId?.let(onNavigateToArtist)
+                }
+            )
+        }
+        IconButton(onClick = onToggleFavorite) {
+            Icon(
+                if (isFavorite) AppIcons.FavoriteFilled else AppIcons.Favorite,
+                contentDescription = if (isFavorite) "Hapus dari favorit" else "Tambah ke favorit",
+                tint = if (isFavorite) PlayerForeground else PlayerSecondary
+            )
+        }
+        IconButton(
+            onClick = onOpenMenu,
+            modifier = Modifier.size(48.dp).clip(CircleShape)
+                .background(PlayerSurface).border(1.dp, PlayerOutline, CircleShape)
+        ) {
+            Icon(AppIcons.MoreVert, contentDescription = "Menu lagu", tint = PlayerForeground)
+        }
     }
 }
 
 @Composable
 private fun CustomProgressBar(
+    mainScreen: Boolean,
     progress: Float,
     songDurationMs: Long,
     onSeek: (Float) -> Unit,
@@ -1151,7 +1223,7 @@ private fun CustomProgressBar(
     val activeProgress = if (isDragging) dragProgress else progress.coerceIn(0f, 1f)
 
     val trackHeight by animateDpAsState(
-        targetValue = if (isDragging) 10.dp else 5.dp,
+        targetValue = if (!mainScreen && isDragging) 10.dp else 5.dp,
         animationSpec = tween(durationMillis = 120),
         label = "progress_track_height"
     )
@@ -1202,7 +1274,7 @@ private fun CustomProgressBar(
                     .fillMaxWidth()
                     .height(trackHeight)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.25f))
+                    .background(if (mainScreen) PlayerOutline else Color.White.copy(alpha = 0.25f))
             )
 
             Box(
@@ -1210,17 +1282,17 @@ private fun CustomProgressBar(
                     .fillMaxWidth(activeProgress)
                     .height(trackHeight)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.92f))
+                    .background(if (mainScreen) PlayerForeground else Color.White.copy(alpha = 0.92f))
             )
 
-            // Tidak ada thumb saat diam; titik sentuh hanya muncul ketika pengguna sedang seek.
-            if (isDragging) {
+            if (mainScreen || isDragging) {
+                val thumbSize = if (mainScreen) 14.dp else 10.dp
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset((widthPx * activeProgress - 5.dp.toPx()).roundToInt(), 0) }
-                        .size(10.dp)
+                        .offset { IntOffset((widthPx * activeProgress - thumbSize.toPx() / 2).roundToInt(), 0) }
+                        .size(thumbSize)
                         .clip(CircleShape)
-                        .background(Color.White)
+                        .background(if (mainScreen) PlayerForeground else Color.White)
                 )
             }
         }
@@ -1237,14 +1309,16 @@ private fun CustomProgressBar(
                 text = formatDurasi(currentMs),
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontSize = 12.sp,
-                    color = Color.White.copy(alpha = 0.85f)
+                    color = if (mainScreen) PlayerSecondary else Color.White.copy(alpha = 0.85f),
+                    fontFeatureSettings = if (mainScreen) "tnum" else null
                 )
             )
             Text(
                 text = "-" + formatDurasi((songDurationMs - currentMs).coerceAtLeast(0L)),
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontSize = 12.sp,
-                    color = Color.White.copy(alpha = 0.85f)
+                    color = if (mainScreen) PlayerSecondary else Color.White.copy(alpha = 0.85f),
+                    fontFeatureSettings = if (mainScreen) "tnum" else null
                 )
             )
         }
@@ -1252,7 +1326,7 @@ private fun CustomProgressBar(
 }
 
 @Composable
-private fun DeviceVolumeRow() {
+private fun DeviceVolumeRow(modifier: Modifier = Modifier, mainScreen: Boolean = false) {
     val context = LocalContext.current
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -1282,14 +1356,14 @@ private fun DeviceVolumeRow() {
     }
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(
             imageVector = AppIcons.VolumeDown,
             contentDescription = "Volume",
-            tint = Color.White.copy(alpha = 0.78f),
+            tint = if (mainScreen) PlayerSecondary else Color.White.copy(alpha = 0.78f),
             modifier = Modifier.size(18.dp)
         )
         Slider(
@@ -1305,15 +1379,15 @@ private fun DeviceVolumeRow() {
             },
             modifier = Modifier.weight(1f),
             colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.White,
-                inactiveTrackColor = Color.White.copy(alpha = 0.3f)
+                thumbColor = if (mainScreen) PlayerSecondary else Color.White,
+                activeTrackColor = if (mainScreen) PlayerSecondary else Color.White,
+                inactiveTrackColor = if (mainScreen) PlayerOutline else Color.White.copy(alpha = 0.3f)
             )
         )
         Icon(
             imageVector = AppIcons.VolumeUp,
             contentDescription = "Volume maksimal",
-            tint = Color.White.copy(alpha = 0.78f),
+            tint = if (mainScreen) PlayerSecondary else Color.White.copy(alpha = 0.78f),
             modifier = Modifier.size(18.dp)
         )
     }
@@ -1324,7 +1398,8 @@ private fun BigPlayPauseButton(
     isPlaying: Boolean,
     isBuffering: Boolean = false,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    mainScreen: Boolean = false
 ) {
     var isPressed by remember { mutableStateOf(false) }
 
@@ -1337,11 +1412,12 @@ private fun BigPlayPauseButton(
         label = "big_play_scale"
     )
 
-    // BitChord: bukan tombol bulat, melainkan glyph putih polos berukuran besar.
+    val buttonTint = if (mainScreen) PlayerBackground else Color.White
     Box(
         modifier = modifier
-            .size(72.dp)
+            .size(if (mainScreen) 76.dp else 72.dp)
             .scale(scale)
+            .then(if (mainScreen) Modifier.clip(CircleShape).background(PlayerForeground) else Modifier)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
@@ -1359,15 +1435,15 @@ private fun BigPlayPauseButton(
         if (isBuffering) {
             CircularProgressIndicator(
                 modifier = Modifier.size(34.dp),
-                color = Color.White,
+                color = buttonTint,
                 strokeWidth = 2.5.dp
             )
         } else {
             Icon(
                 imageVector = if (isPlaying) AppIcons.Pause else AppIcons.Play,
                 contentDescription = if (isPlaying) "Jeda" else "Putar",
-                tint = Color.White,
-                modifier = Modifier.size(46.dp)
+                tint = buttonTint,
+                modifier = Modifier.size(if (mainScreen) 40.dp else 46.dp)
             )
         }
     }
@@ -1482,6 +1558,8 @@ private fun PlayerGlyphButton(
 
 @Composable
 private fun PlayerPlaybackControls(
+    mainScreen: Boolean,
+    compact: Boolean,
     song: Song,
     progress: Float,
     isProgressBarVisible: Boolean,
@@ -1512,6 +1590,7 @@ private fun PlayerPlaybackControls(
         exit = fadeOut() + shrinkVertically()
     ) {
         CustomProgressBar(
+            mainScreen = mainScreen,
             progress = progress,
             songDurationMs = song.durationMs,
             onSeek = {
@@ -1521,21 +1600,55 @@ private fun PlayerPlaybackControls(
         )
     }
 
-    Spacer(modifier = Modifier.height(16.dp))
+    if (mainScreen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onToggleShuffle) {
+                Icon(
+                    AppIcons.Shuffle,
+                    contentDescription = if (isShuffle) "Acak aktif" else "Acak nonaktif",
+                    tint = if (isShuffle) PlayerForeground else PlayerSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            DeviceVolumeRow(Modifier.weight(1f), mainScreen = true)
+            IconButton(onClick = onChangeRepeatMode) {
+                val label = when (repeatMode) {
+                    RepeatMode.OFF -> "Ulang nonaktif"
+                    RepeatMode.ALL -> "Ulang semua"
+                    RepeatMode.ONE -> "Ulang satu lagu"
+                }
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        AppIcons.Repeat,
+                        contentDescription = label,
+                        tint = if (repeatMode == RepeatMode.OFF) PlayerSecondary else PlayerForeground,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    if (repeatMode == RepeatMode.ONE) {
+                        Text("1", color = PlayerForeground, fontSize = 8.sp)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(if (compact) 2.dp else 8.dp))
+    } else {
+        Spacer(Modifier.height(16.dp))
+    }
 
     // ── Baris Kontrol Utama ala BitChord: hanya prev / play / next, glyph polos ──
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly
+        horizontalArrangement = if (mainScreen) Arrangement.spacedBy(44.dp, Alignment.CenterHorizontally)
+            else Arrangement.SpaceEvenly
     ) {
         BouncyIconButton(
             icon = AppIcons.SkipPrevious,
             contentDescription = "Sebelumnya",
-            tint = Color.White.copy(alpha = 0.9f),
-            iconSize = 36.dp,
-            minTouchSize = 56.dp,
-            modifier = Modifier.weight(1f),
+            tint = if (mainScreen) PlayerForeground else Color.White.copy(alpha = 0.9f),
+            iconSize = if (mainScreen) 34.dp else 36.dp,
+            minTouchSize = if (mainScreen) 48.dp else 56.dp,
+            modifier = if (mainScreen) Modifier else Modifier.weight(1f),
             onClick = onPrevious
         )
 
@@ -1543,18 +1656,36 @@ private fun PlayerPlaybackControls(
             isPlaying = isPlaying,
             isBuffering = isBuffering,
             onClick = onTogglePlayPause,
-            modifier = Modifier.weight(1f)
+            modifier = if (mainScreen) Modifier else Modifier.weight(1f),
+            mainScreen = mainScreen
         )
 
         BouncyIconButton(
-        icon = AppIcons.SkipNext,
-        contentDescription = "Berikutnya",
-        tint = Color.White.copy(alpha = 0.9f),
-        iconSize = 36.dp,
-        minTouchSize = 56.dp,
-        modifier = Modifier.weight(1f),
-        onClick = onNext
+            icon = AppIcons.SkipNext,
+            contentDescription = "Berikutnya",
+            tint = if (mainScreen) PlayerForeground else Color.White.copy(alpha = 0.9f),
+            iconSize = if (mainScreen) 34.dp else 36.dp,
+            minTouchSize = if (mainScreen) 48.dp else 56.dp,
+            modifier = if (mainScreen) Modifier else Modifier.weight(1f),
+            onClick = onNext
         )
+    }
+
+    if (mainScreen) {
+        Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
+        val pill = RoundedCornerShape(34.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().height(64.dp).clip(pill)
+                .background(PlayerSurface).border(1.dp, PlayerOutline, pill)
+        ) {
+            PlayerPanelAction("Lirik", AppIcons.Lyrics, Modifier.weight(1f),
+                enabled = isLyricsEnabled, onClick = onToggleLyrics)
+            PlayerPanelAction("Bareng", AppIcons.BitChordTogether, Modifier.weight(1f),
+                active = isTogetherConnected, onClick = onOpenTogether)
+            PlayerPanelAction("Antrean", AppIcons.QueueMusic, Modifier.weight(1f),
+                onClick = onOpenQueue)
+        }
+        return
     }
 
     Spacer(modifier = Modifier.height(18.dp))
@@ -1603,6 +1734,30 @@ private fun PlayerPlaybackControls(
         modifier = Modifier.fillMaxWidth(),
         textAlign = TextAlign.Center
     )
+}
+
+@Composable
+private fun PlayerPanelAction(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier,
+    enabled: Boolean = true,
+    active: Boolean = false,
+    onClick: () -> Unit
+) {
+    val tint = when {
+        !enabled -> PlayerSecondary.copy(alpha = 0.55f)
+        active -> PlayerForeground
+        else -> PlayerSecondary
+    }
+    Column(
+        modifier = modifier.fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Text(label, color = tint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 private const val LYRIC_ANCHOR_FRACTION = 0.35f
