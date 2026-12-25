@@ -15,7 +15,7 @@ import java.io.File
 import java.io.FileOutputStream
 
 object UpdateHelper {
-    private const val GITHUB_API_URL = "https://api.github.com/repos/Andikafirdaus/Still-Wave/releases/latest"
+    private const val GITHUB_API_URL = "https://api.github.com/repos/Andikafirdaus/Whisper/releases/latest"
     private val client = OkHttpClient()
 
     private const val PREFS_NAME = "update_prefs"
