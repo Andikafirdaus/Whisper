@@ -17,6 +17,7 @@ data class Song(
     val videoId: String? = null,
     val artistBrowseId: String? = null,
     val albumBrowseId: String? = null,
-    val jenis: JenisLagu = JenisLagu.TAK_DIKETAHUI
+    val jenis: JenisLagu = JenisLagu.TAK_DIKETAHUI,
+    val sedangLive: Boolean = false
 )
 

@@ -104,7 +104,8 @@ data class SearchAllResult(
     val topResult: TopResult? = null,
     val songs: List<Song> = emptyList(),
     val artists: List<ArtistSearchResult> = emptyList(),
-    val albums: List<AlbumSearchResult> = emptyList()
+    val albums: List<AlbumSearchResult> = emptyList(),
+    val videos: List<Song> = emptyList()
 )
 
 /**

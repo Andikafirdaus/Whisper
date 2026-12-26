@@ -9,7 +9,7 @@ import org.json.JSONArray
 
 /**
  * Repository lokal untuk riwayat pencarian pengguna.
- * Menggunakan SharedPreferences dengan kuota maksimal 30 item, tanpa duplikat,
+ * Menggunakan SharedPreferences dengan kuota maksimal 10 item, tanpa duplikat,
  * dan pencarian terbaru selalu di posisi paling atas.
  */
 class SearchHistoryRepository private constructor(context: Context) {
@@ -17,7 +17,6 @@ class SearchHistoryRepository private constructor(context: Context) {
     companion object {
         private const val PREFS_NAME = "riwayat_pencarian"
         private const val KEY_HISTORY = "daftar_riwayat"
-        private const val MAX_HISTORY = 30
 
         @Volatile
         private var instance: SearchHistoryRepository? = null
@@ -44,33 +43,29 @@ class SearchHistoryRepository private constructor(context: Context) {
                     list.add(item)
                 }
             }
-            list
+            rapikanRiwayat(list, "").also { rapi ->
+                if (rapi.size != jsonArray.length()) tulisRiwayat(rapi)
+            }
         } catch (_: Exception) {
             emptyList()
         }
     }
 
-    private fun saveHistory(list: List<String>) {
+    private fun tulisRiwayat(list: List<String>) {
         val jsonArray = JSONArray()
         list.forEach { jsonArray.put(it) }
         prefs.edit().putString(KEY_HISTORY, jsonArray.toString()).apply()
+    }
+
+    private fun saveHistory(list: List<String>) {
+        tulisRiwayat(list)
         _history.value = list
     }
 
-    /**
-     * Menambahkan kueri pencarian ke riwayat.
-     * Kueri yang sama akan dihapus terlebih dahulu lalu disisipkan di posisi paling atas.
-     * Maksimal 30 riwayat tersimpan.
-     */
+    /** Menyimpan kueri terbaru di awal riwayat. */
     fun addSearch(query: String) {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return
-
-        val current = _history.value.toMutableList()
-        current.removeAll { it.equals(trimmed, ignoreCase = true) }
-        current.add(0, trimmed)
-        val trimmedList = if (current.size > MAX_HISTORY) current.take(MAX_HISTORY) else current
-        saveHistory(trimmedList)
+        if (query.isBlank()) return
+        saveHistory(rapikanRiwayat(_history.value, query))
     }
 
     /**
@@ -89,3 +84,11 @@ class SearchHistoryRepository private constructor(context: Context) {
         saveHistory(emptyList())
     }
 }
+
+internal fun rapikanRiwayat(lama: List<String>, baru: String, maks: Int = 10): List<String> =
+    (sequenceOf(baru) + lama.asSequence())
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+        .distinctBy { it.lowercase() }
+        .take(maks.coerceAtLeast(0))
+        .toList()

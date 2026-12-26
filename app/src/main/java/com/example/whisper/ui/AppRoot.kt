@@ -101,6 +101,7 @@ import com.example.whisper.ui.theme.TextSecondary
 import com.example.whisper.ui.theme.OnAccent
 import com.example.whisper.utils.formatDurasi
 import com.example.whisper.utils.UpdateHelper
+import com.example.whisper.viewmodels.HomeViewModel
 import com.example.whisper.viewmodels.LibraryViewModel
 import com.example.whisper.viewmodels.PlayerViewModel
 import com.example.whisper.viewmodels.PlaylistViewModel
@@ -133,6 +134,7 @@ fun AppRoot(
     libraryViewModel: LibraryViewModel = viewModel(),
     playlistViewModel: PlaylistViewModel = viewModel()
 ) {
+    val homeViewModel: HomeViewModel = viewModel()
     val context = LocalContext.current
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -295,6 +297,7 @@ fun AppRoot(
             ) {
                 composable(Screen.Beranda.route) {
                     HomeScreen(
+                        homeViewModel = homeViewModel,
                         recentlyPlayed = recentlyPlayed,
                         onPlaySong = handlePlaySong,
                         onOpenAddToPlaylist = {
@@ -381,7 +384,9 @@ fun AppRoot(
                 }
 
                 composable(Screen.Cari.route) {
+                    val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
                     SearchScreen(
+                        rekomendasi = homeState.forYouSongs,
                         initialMood = pendingMood,
                         onMoodConsumed = { pendingMood = null },
                         onPlaySong = handlePlaySong,

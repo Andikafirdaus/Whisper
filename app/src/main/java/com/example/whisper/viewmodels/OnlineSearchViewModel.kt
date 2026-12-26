@@ -74,7 +74,7 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
         _selectedCategory.value = category
 
         val trimmed = currentQuery.trim()
-        if (trimmed.length >= 2) {
+        if (trimmed.isNotEmpty()) {
             searchJob?.cancel()
             searchJob = viewModelScope.launch {
                 jalankanPencarian(trimmed)
@@ -88,16 +88,13 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
      */
     fun onTypingChanged(query: String) {
         suggestionJob?.cancel()
+        _suggestions.value = emptyList()
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) {
-            _suggestions.value = emptyList()
-            _isSuggestionsLoading.value = false
-            return
-        }
+        _isSuggestionsLoading.value = trimmed.isNotEmpty()
+        if (trimmed.isEmpty()) return
 
         suggestionJob = viewModelScope.launch {
             delay(300)
-            _isSuggestionsLoading.value = true
             val result = YouTubeMusicApi.getSearchSuggestions(trimmed)
             result.fold(
                 onSuccess = { list ->
@@ -160,6 +157,7 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
      */
     fun clearSearchResults() {
         currentQuery = ""
+        _selectedCategory.value = OnlineSearchCategory.SEMUA
         searchJob?.cancel()
         suggestionJob?.cancel()
         _uiState.value = OnlineSearchUiState.Kosong
@@ -172,7 +170,7 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
      */
     fun cobaLagi() {
         val trimmed = currentQuery.trim()
-        if (trimmed.length >= 2) {
+        if (trimmed.isNotEmpty()) {
             searchJob?.cancel()
             searchJob = viewModelScope.launch {
                 jalankanPencarian(trimmed)
@@ -188,7 +186,9 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
                 val result = YouTubeMusicApi.searchAll(kueri)
                 result.fold(
                     onSuccess = { res ->
-                        _uiState.value = if (res.topResult == null && res.songs.isEmpty() && res.artists.isEmpty() && res.albums.isEmpty()) {
+                        _uiState.value = if (res.topResult == null && res.songs.isEmpty() && res.artists.isEmpty() &&
+                            res.albums.isEmpty() && res.videos.isEmpty()
+                        ) {
                             OnlineSearchUiState.TidakAda
                         } else {
                             OnlineSearchUiState.BerisiSemua(res)

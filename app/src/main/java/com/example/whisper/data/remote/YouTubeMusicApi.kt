@@ -277,16 +277,16 @@ object YouTubeMusicApi {
             }
             Result.success(songs)
         } catch (e: UnknownHostException) {
-            Log.e(TAG, "Pencarian YouTube Music gagal: tidak ada internet (${e.message})")
+            Log.e(TAG, "Pencarian YouTube Music gagal: tidak ada internet")
             Result.failure(Exception("Tidak ada koneksi internet"))
         } catch (e: SocketTimeoutException) {
-            Log.e(TAG, "Pencarian YouTube Music gagal: batas waktu terlampaui (${e.message})")
+            Log.e(TAG, "Pencarian YouTube Music gagal: batas waktu terlampaui")
             Result.failure(Exception("Koneksi terlalu lama"))
         } catch (e: HttpException) {
-            Log.e(TAG, "Pencarian YouTube Music gagal: ${e.message}")
+            Log.e(TAG, "Pencarian YouTube Music gagal")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Pencarian YouTube Music gagal: ${e.message}")
+            Log.e(TAG, "Pencarian YouTube Music gagal")
             Result.failure(Exception("Gagal memuat hasil"))
         }
     }
@@ -328,7 +328,7 @@ object YouTubeMusicApi {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Pencarian video YouTube Music gagal: ${e.message}")
+            Log.e(TAG, "Pencarian video YouTube Music gagal")
             Result.failure(e)
         }
     }
@@ -353,16 +353,16 @@ object YouTubeMusicApi {
             searchAllCache[trimmedQuery] = result
             Result.success(result)
         } catch (e: UnknownHostException) {
-            Log.e(TAG, "Pencarian Semua gagal: tidak ada internet (${e.message})")
+            Log.e(TAG, "Pencarian Semua gagal: tidak ada internet")
             Result.failure(Exception("Tidak ada koneksi internet"))
         } catch (e: SocketTimeoutException) {
-            Log.e(TAG, "Pencarian Semua gagal: batas waktu terlampaui (${e.message})")
+            Log.e(TAG, "Pencarian Semua gagal: batas waktu terlampaui")
             Result.failure(Exception("Koneksi terlalu lama"))
         } catch (e: HttpException) {
-            Log.e(TAG, "Pencarian Semua gagal: ${e.message}")
+            Log.e(TAG, "Pencarian Semua gagal")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Pencarian Semua gagal: ${e.message}")
+            Log.e(TAG, "Pencarian Semua gagal")
             Result.failure(Exception("Gagal memuat hasil"))
         }
     }
@@ -412,16 +412,16 @@ object YouTubeMusicApi {
             }
             Result.success(artists)
         } catch (e: UnknownHostException) {
-            Log.e(TAG, "Pencarian artis gagal: tidak ada internet (${e.message})")
+            Log.e(TAG, "Pencarian artis gagal: tidak ada internet")
             Result.failure(Exception("Tidak ada koneksi internet"))
         } catch (e: SocketTimeoutException) {
-            Log.e(TAG, "Pencarian artis gagal: batas waktu terlampaui (${e.message})")
+            Log.e(TAG, "Pencarian artis gagal: batas waktu terlampaui")
             Result.failure(Exception("Koneksi terlalu lama"))
         } catch (e: HttpException) {
-            Log.e(TAG, "Pencarian artis gagal: ${e.message}")
+            Log.e(TAG, "Pencarian artis gagal")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Pencarian artis gagal: ${e.message}")
+            Log.e(TAG, "Pencarian artis gagal")
             Result.failure(Exception("Gagal memuat artis"))
         }
     }
@@ -442,16 +442,16 @@ object YouTubeMusicApi {
             }
             Result.success(albums)
         } catch (e: UnknownHostException) {
-            Log.e(TAG, "Pencarian album gagal: tidak ada internet (${e.message})")
+            Log.e(TAG, "Pencarian album gagal: tidak ada internet")
             Result.failure(Exception("Tidak ada koneksi internet"))
         } catch (e: SocketTimeoutException) {
-            Log.e(TAG, "Pencarian album gagal: batas waktu terlampaui (${e.message})")
+            Log.e(TAG, "Pencarian album gagal: batas waktu terlampaui")
             Result.failure(Exception("Koneksi terlalu lama"))
         } catch (e: HttpException) {
-            Log.e(TAG, "Pencarian album gagal: ${e.message}")
+            Log.e(TAG, "Pencarian album gagal")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Pencarian album gagal: ${e.message}")
+            Log.e(TAG, "Pencarian album gagal")
             Result.failure(Exception("Gagal memuat album"))
         }
     }
@@ -507,16 +507,16 @@ object YouTubeMusicApi {
             val suggestions = parseSuggestionsFromResponse(responseText)
             Result.success(suggestions)
         } catch (e: UnknownHostException) {
-            Log.e(TAG, "Saran YouTube Music gagal: tidak ada internet (${e.message})")
+            Log.e(TAG, "Saran YouTube Music gagal: tidak ada internet")
             Result.failure(Exception("Tidak ada koneksi internet"))
         } catch (e: SocketTimeoutException) {
-            Log.e(TAG, "Saran YouTube Music gagal: batas waktu terlampaui (${e.message})")
+            Log.e(TAG, "Saran YouTube Music gagal: batas waktu terlampaui")
             Result.failure(Exception("Koneksi terlalu lama"))
         } catch (e: HttpException) {
-            Log.e(TAG, "Saran YouTube Music gagal: ${e.message}")
+            Log.e(TAG, "Saran YouTube Music gagal")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Saran YouTube Music gagal: ${e.message}")
+            Log.e(TAG, "Saran YouTube Music gagal")
             Result.failure(Exception("Gagal memuat saran"))
         }
     }
@@ -667,16 +667,16 @@ object YouTubeMusicApi {
             artistBrowseCache[browseId] = details
             Result.success(details)
         } catch (e: UnknownHostException) {
-            Log.e(TAG, "Browse artis gagal: tidak ada internet (${e.message})")
+            Log.e(TAG, "Browse artis gagal: tidak ada internet")
             Result.failure(Exception("Tidak ada koneksi internet"))
         } catch (e: SocketTimeoutException) {
-            Log.e(TAG, "Browse artis gagal: batas waktu terlampaui (${e.message})")
+            Log.e(TAG, "Browse artis gagal: batas waktu terlampaui")
             Result.failure(Exception("Koneksi terlalu lama"))
         } catch (e: HttpException) {
-            Log.e(TAG, "Browse artis gagal: ${e.message}")
+            Log.e(TAG, "Browse artis gagal")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Browse artis gagal: ${e.message}")
+            Log.e(TAG, "Browse artis gagal")
             Result.failure(Exception("Gagal memuat artis"))
         }
     }
@@ -1226,7 +1226,7 @@ object YouTubeMusicApi {
         val root = try {
             JSONObject(jsonStr)
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mengurai respons JSON: ${e.message}")
+            Log.e(TAG, "Gagal mengurai respons JSON")
             return emptyList()
         }
         val renderers = mutableListOf<JSONObject>()
@@ -1269,7 +1269,7 @@ object YouTubeMusicApi {
         val rootJson = try {
             JSONObject(jsonStr)
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mengurai respons JSON radio: ${e.message}")
+            Log.e(TAG, "Gagal mengurai respons JSON radio")
             return emptyList()
         }
 
@@ -2759,20 +2759,21 @@ object YouTubeMusicApi {
         val rootJson = try {
             JSONObject(jsonStr)
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mengurai respons JSON pencarian semua: ${e.message}")
+            Log.e(TAG, "Gagal mengurai respons JSON pencarian semua")
             return SearchAllResult()
         }
 
         val cardRenderer = findFirstObjectNamed(rootJson, setOf("musicCardShelfRenderer"))
-        var topResult: TopResult? = null
-        if (cardRenderer != null) {
-            topResult = parseTopResultFromCard(cardRenderer)?.takeUnless { it.song?.jenis == JenisLagu.VIDEO }
-        }
+        val parsedCard = cardRenderer?.let(::parseTopResultFromCard)
+        val cardVideo = parsedCard?.song?.takeIf { it.jenis == JenisLagu.VIDEO }
+        var topResult = parsedCard?.takeIf { cardVideo == null }
 
         val songs = mutableListOf<Song>()
+        val videos = listOfNotNull(cardVideo).toMutableList()
         val artists = mutableListOf<ArtistSearchResult>()
         val albums = mutableListOf<AlbumSearchResult>()
-        val seenVideoIds = mutableSetOf<String>()
+        val seenSongIds = mutableSetOf<String>()
+        val seenVideoIds = listOfNotNull(cardVideo?.videoId).toMutableSet()
         val seenArtistBrowseIds = mutableSetOf<String>()
         val seenAlbumBrowseIds = mutableSetOf<String>()
 
@@ -2805,9 +2806,14 @@ object YouTubeMusicApi {
                 ?: findWatchEndpointVideoId(item)
 
             if (!videoId.isNullOrBlank()) {
-                if (seenVideoIds.add(videoId)) {
-                    val s = parseSongItem(item, videoId)
-                    if (s?.jenis == JenisLagu.LAGU) songs.add(s)
+                val lagu = parseSongItem(item, videoId)
+                when (lagu?.jenis) {
+                    JenisLagu.LAGU -> if (seenSongIds.add(videoId)) songs.add(lagu)
+                    JenisLagu.VIDEO -> if (seenVideoIds.add(videoId)) {
+                        videos.add(lagu)
+                        cariJenisVideoMusik(null, item, videoId)?.let { simpanJenisVideoMusik(videoId, it) }
+                    }
+                    else -> Unit
                 }
                 continue
             }
@@ -2905,7 +2911,8 @@ object YouTubeMusicApi {
             topResult = topResult,
             songs = songs,
             artists = artists,
-            albums = albums
+            albums = albums,
+            videos = videos
         )
     }
 
@@ -2947,18 +2954,7 @@ object YouTubeMusicApi {
         val videoId = cardWatchEndpoint?.optString("videoId")?.takeIf { it.isNotBlank() }
             ?: findWatchEndpointVideoId(card)
 
-        val cardKeys = mutableListOf<String>()
-        val keysIter = card.keys()
-        while (keysIter.hasNext()) cardKeys.add(keysIter.next())
-        val subRunTexts = mutableListOf<String>()
-        if (subtitleRuns != null) {
-            for (i in 0 until minOf(6, subtitleRuns.length())) {
-                subRunTexts.add(subtitleRuns.optJSONObject(i)?.optString("text") ?: "")
-            }
-        }
-        val hasWatchInTitle = titleWatchEndpoint != null
         val hasWatchInCard = cardWatchEndpoint != null || !videoId.isNullOrBlank()
-        Log.d(TAG, "kartu kunci=$cardKeys subtitleRuns=$subRunTexts watchJudul=$hasWatchInTitle watchKartu=$hasWatchInCard pageTypeJudul=$titlePageType")
 
         val firstRunText = subtitleRuns?.optJSONObject(0)?.optString("text")?.trim() ?: ""
         val firstMarker = firstRunText.lowercase(Locale.ROOT)
@@ -3176,6 +3172,11 @@ object YouTubeMusicApi {
                 }
 
                 val song = if (effectiveVideoId.isNotBlank()) {
+                    val jenis = klasifikasiJenis(cardWatchEndpoint, card, effectiveVideoId, listOf(firstMarker), skipContents = true)
+                    if (jenis == JenisLagu.VIDEO) {
+                        cariJenisVideoMusik(cardWatchEndpoint, card, effectiveVideoId, skipContents = true)
+                            ?.let { simpanJenisVideoMusik(effectiveVideoId, it) }
+                    }
                     Song(
                         id = "yt_$effectiveVideoId",
                         title = title,
@@ -3184,7 +3185,8 @@ object YouTubeMusicApi {
                         durationMs = durationMs,
                         thumbnailUrl = finalThumbnailUrl,
                         videoId = effectiveVideoId,
-                        jenis = klasifikasiJenis(cardWatchEndpoint, card, effectiveVideoId, listOf(firstMarker), skipContents = true)
+                        jenis = jenis,
+                        sedangLive = findFirstObjectNamed(card.optJSONArray("badges") ?: JSONArray(), setOf("liveBadgeRenderer")) != null
                     )
                 } else null
 
@@ -3362,7 +3364,8 @@ object YouTubeMusicApi {
             videoId = videoId,
             artistBrowseId = artistBrowseId,
             albumBrowseId = albumBrowseId,
-            jenis = jenis
+            jenis = jenis,
+            sedangLive = findFirstObjectNamed(item, setOf("liveBadgeRenderer")) != null
         )
     }
 

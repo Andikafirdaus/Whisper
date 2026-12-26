@@ -35,6 +35,21 @@ class YouTubeMusicApiTest {
     }
 
     @Test
+    fun tabSemuaMemuatVideoTerpisahDariLagu() {
+        val hasil = YouTubeMusicApi.parseSearchAllFromResponse(fixture("joji_run-all"))
+        assertTrue(hasil.videos.any { it.videoId == "K09_5IsgGe8" })
+        assertTrue(hasil.videos.all { it.jenis == JenisLagu.VIDEO })
+        assertTrue(hasil.songs.none { it.videoId == "K09_5IsgGe8" })
+    }
+
+    @Test
+    fun lencanaLiveMengikutiMetadataVideo() {
+        val videos = YouTubeMusicApi.parseSongSearch(fixture("bmth_na-videos"), video = true)
+        assertTrue(videos.any { it.sedangLive })
+        assertTrue(videos.any { !it.sedangLive })
+    }
+
+    @Test
     fun filterVideoMemuatOmvUgcKonserDanOfficialSourceMusic() {
         for (query in queries) {
             val videos = YouTubeMusicApi.parseSongSearch(fixture("$query-videos"), video = true)
