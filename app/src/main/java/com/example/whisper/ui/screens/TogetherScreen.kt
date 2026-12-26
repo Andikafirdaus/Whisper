@@ -43,6 +43,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.whisper.teman.TemanViewModel
 import com.example.whisper.together.ListenTogetherManager
 import com.example.whisper.together.TogetherStatus
 import com.example.whisper.ui.components.LocalTinggiDok
@@ -58,10 +60,14 @@ import com.example.whisper.ui.theme.TextPrimary
 import com.example.whisper.ui.theme.TextSecondary
 
 @Composable
-fun TogetherScreen() {
+fun TogetherScreen(
+    onOpenSettings: () -> Unit = {},
+    temanViewModel: TemanViewModel = viewModel()
+) {
     val context = LocalContext.current
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val uiState by ListenTogetherManager.uiState.collectAsStateWithLifecycle()
+    val temanState by temanViewModel.uiState.collectAsStateWithLifecycle()
 
     var joinCodeInput by remember { mutableStateOf("") }
 
@@ -297,5 +303,15 @@ fun TogetherScreen() {
                 }
             }
         }
+
+        bagianTeman(
+            state = temanState,
+            onUbahKode = temanViewModel::ubahKodeInput,
+            onTambah = temanViewModel::tambahTeman,
+            onTerima = temanViewModel::terimaPermintaan,
+            onTolak = temanViewModel::tolakPermintaan,
+            onHapus = temanViewModel::hapusTeman,
+            onOpenSettings = onOpenSettings
+        )
     }
 }

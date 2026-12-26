@@ -377,7 +377,7 @@ fun AppRoot(
                 }
 
                 composable(Screen.Together.route) {
-                    TogetherScreen()
+                    TogetherScreen(onOpenSettings = openSettings)
                 }
 
                 composable(Screen.Cari.route) {
