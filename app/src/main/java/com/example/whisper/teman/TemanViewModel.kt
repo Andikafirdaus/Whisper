@@ -9,6 +9,7 @@ import com.example.whisper.akun.StatusAkun
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -24,7 +25,8 @@ data class TemanUiState(
     val sedangMenambah: Boolean = false,
     val uidSedangDiproses: String? = null,
     val pesanHasil: String? = null,
-    val apakahHasilBerhasil: Boolean = false
+    val apakahHasilBerhasil: Boolean = false,
+    val statusTeman: Map<String, StatusTeman> = emptyMap()
 )
 
 private data class FormTemanState(
@@ -41,12 +43,17 @@ class TemanViewModel(application: Application) : AndroidViewModel(application) {
 
     private val formState = MutableStateFlow(FormTemanState())
 
+    private val daftarTeman = temanRepository.daftarTeman.shareIn(
+        viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1
+    )
+
     val uiState: StateFlow<TemanUiState> = combine(
         akunRepository.status,
-        temanRepository.daftarTeman,
+        daftarTeman,
         temanRepository.permintaanMasuk,
-        formState
-    ) { status, teman, permintaan, form ->
+        formState,
+        temanRepository.statusTeman(daftarTeman)
+    ) { status, teman, permintaan, form, presence ->
         TemanUiState(
             statusAkun = status,
             daftarTeman = teman.daftar,
@@ -57,7 +64,10 @@ class TemanViewModel(application: Application) : AndroidViewModel(application) {
             sedangMenambah = form.sedangMenambah,
             uidSedangDiproses = form.uidSedangDiproses,
             pesanHasil = form.pesanHasil,
-            apakahHasilBerhasil = form.apakahHasilBerhasil
+            apakahHasilBerhasil = form.apakahHasilBerhasil,
+            statusTeman = if (status is StatusAkun.Masuk) {
+                teman.daftar.mapNotNull { teman -> presence[teman.uid]?.let { teman.uid to it } }.toMap()
+            } else emptyMap()
         )
     }.stateIn(
         scope = viewModelScope,

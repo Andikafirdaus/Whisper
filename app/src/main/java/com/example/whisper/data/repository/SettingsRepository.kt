@@ -47,6 +47,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_ANIMATIONS_ENABLED = "animasi_aktif"
         private const val KEY_THEME_MODE = "mode_tema"
         private const val KEY_LIQUID_GLASS = "liquid_glass"
+        private const val KEY_TAMPILKAN_LAGU = "tampilkan_lagu"
         private const val KEY_EQUALIZER_PRESET = "equalizer_preset"
         private const val KEY_AUTO_MIX_PENUH = "auto_mix_penuh"
         private const val KEY_START_LATENCY_SAMPLES = "jeda_mulai_sampel"
@@ -63,6 +64,14 @@ class SettingsRepository(context: Context) {
     }
 
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val _tampilkanLagu = MutableStateFlow(prefs.getBoolean(KEY_TAMPILKAN_LAGU, true))
+    val tampilkanLagu: StateFlow<Boolean> = _tampilkanLagu.asStateFlow()
+
+    fun setTampilkanLagu(aktif: Boolean) {
+        prefs.edit().putBoolean(KEY_TAMPILKAN_LAGU, aktif).apply()
+        _tampilkanLagu.value = aktif
+    }
 
     private val _isAutoRadioEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_RADIO, true))
     val isAutoRadioEnabled: StateFlow<Boolean> = _isAutoRadioEnabled.asStateFlow()

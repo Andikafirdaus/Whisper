@@ -738,7 +738,7 @@ fun SettingsDivider() {
 }
 
 @Composable
-private fun SettingsSwitchRow(
+internal fun SettingsSwitchRow(
     title: String,
     subtitle: String?,
     checked: Boolean,

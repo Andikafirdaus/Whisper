@@ -13,6 +13,7 @@ import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseException
+import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.ServerValue
 import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.CancellationException
@@ -20,8 +21,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
@@ -60,6 +65,62 @@ class TemanRepository private constructor(context: Context) {
             anak.key?.let { Teman(it, anak.nama(), anak.foto(), anak.child("sejak").value as? Long ?: 0L) }
         }.sortedBy { it.nama.lowercase() }
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal fun statusTeman(daftar: Flow<BacaanTeman<Teman>>): Flow<Map<String, StatusTeman>> = daftar
+        .map { bacaan -> bacaan.daftar.map { it.uid }.toSet() }
+        .distinctUntilChanged()
+        .flatMapLatest { uidTeman ->
+            if (uidTeman.isEmpty()) flowOf(emptyMap()) else {
+                combine(uidTeman.map { uid -> amatiStatusTeman(uid).map { uid to it } }) { it.toMap() }
+                    .onStart { emit(uidTeman.associateWith { StatusTeman() }) }
+            }
+        }
+
+    private fun amatiStatusTeman(uid: String): Flow<StatusTeman> = callbackFlow {
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                val status = try {
+                    if (snapshot.child("online").value != true) StatusTeman() else {
+                        val lagu = snapshot.child("lagu")
+                        StatusTeman(
+                            online = true,
+                            judul = lagu.child("judul").value as? String,
+                            artis = (lagu.child("artis").value as? String)
+                                ?.takeUnless { it == ARTIS_TIDAK_DIKETAHUI }
+                        )
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, e.javaClass.simpleName)
+                    StatusTeman()
+                }
+                trySend(status)
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                if (error.code != DatabaseError.PERMISSION_DENIED) Log.w(TAG, error.javaClass.simpleName)
+                trySend(StatusTeman())
+                close()
+            }
+        }
+        var ref: DatabaseReference? = null
+        try {
+            ref = database.child(PATH_STATUS).child(uid)
+            ref.addValueEventListener(listener)
+            awaitClose()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e.javaClass.simpleName)
+            trySend(StatusTeman())
+        } finally {
+            try {
+                ref?.removeEventListener(listener)
+            } catch (e: Exception) {
+                Log.w(TAG, e.javaClass.simpleName)
+            }
+        }
+    }.onStart { emit(StatusTeman()) }.distinctUntilChanged()
 
     val permintaanMasuk = amati(PATH_PERMINTAAN) { data ->
         data.children.mapNotNull { anak ->

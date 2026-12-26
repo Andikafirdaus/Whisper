@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.whisper.akun.AkunRepository
 import com.example.whisper.akun.StatusAkun
+import com.example.whisper.data.repository.SettingsRepository
 import com.example.whisper.ui.theme.Error
 import com.example.whisper.ui.theme.TextPrimary
 import com.example.whisper.ui.theme.TextSecondary
@@ -49,6 +50,8 @@ internal fun BagianAkun() {
     val scope = rememberCoroutineScope()
     val repo = remember(context) { AkunRepository.getInstance(context) }
     val status by repo.status.collectAsStateWithLifecycle()
+    val pengaturan = remember(context) { SettingsRepository.getInstance(context) }
+    val tampilkanLagu by pengaturan.tampilkanLagu.collectAsStateWithLifecycle()
 
     SettingsSectionHeader("Akun")
     SettingsCard {
@@ -57,7 +60,15 @@ internal fun BagianAkun() {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             when (val akun = status) {
-                is StatusAkun.Masuk -> ProfilAkun(akun, repo::signOut)
+                is StatusAkun.Masuk -> {
+                    ProfilAkun(akun, repo::signOut)
+                    SettingsSwitchRow(
+                        title = "Tampilkan lagu yang kudengar",
+                        subtitle = "Teman hanya melihat Online/Offline jika dimatikan.",
+                        checked = tampilkanLagu,
+                        onCheckedChange = pengaturan::setTampilkanLagu
+                    )
+                }
                 else -> {
                     val galat = akun as? StatusAkun.Galat
                     Button(

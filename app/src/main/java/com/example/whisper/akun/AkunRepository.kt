@@ -47,6 +47,7 @@ class AkunRepository(context: Context) {
         null
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal var sebelumSignOut: (suspend () -> Unit)? = null
     private val _status = MutableStateFlow<StatusAkun>(StatusAkun.Memproses)
     val status = _status.asStateFlow()
 
@@ -95,6 +96,7 @@ class AkunRepository(context: Context) {
         _status.value = StatusAkun.Memproses
         scope.launch {
             proses("Sesi Google tidak dapat dibersihkan.") {
+                sebelumSignOut?.invoke()
                 auth.signOut()
                 withTimeoutOrNull(15_000L) {
                     CredentialManager.create(aplikasi).clearCredentialState(ClearCredentialStateRequest())

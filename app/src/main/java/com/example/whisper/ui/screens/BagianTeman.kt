@@ -39,12 +39,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.whisper.akun.KodeTeman
 import com.example.whisper.akun.StatusAkun
+import com.example.whisper.teman.StatusTeman
 import com.example.whisper.teman.Teman
 import com.example.whisper.teman.TemanUiState
+import com.example.whisper.teman.teksStatusTeman
 import com.example.whisper.ui.components.AppIcons
 
 private val LatarTeman = Color(0xFF0B0B0F)
@@ -154,7 +158,9 @@ private fun DaftarTeman(state: TemanUiState, sibuk: Boolean, onKonfirmasi: (Tema
     for (teman in state.daftarTeman) {
         PanelTeman {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { ProfilTeman(teman.nama, teman.urlFoto) }
+                Box(Modifier.weight(1f)) {
+                    ProfilTeman(teman.nama, teman.urlFoto, state.statusTeman[teman.uid] ?: StatusTeman())
+                }
                 MenuTeman(teman.uid, sibuk) { onKonfirmasi(teman) }
             }
         }
@@ -192,15 +198,35 @@ private fun PanelTeman(konten: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ProfilTeman(nama: String, foto: String?) {
+private fun ProfilTeman(nama: String, foto: String?, status: StatusTeman? = null) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(CircleShape)) {
-            Icon(Icons.Filled.AccountCircle, null, Modifier.matchParentSize(), tint = TeksSekunderTeman)
-            if (foto != null) {
-                AsyncImage(foto, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.size(40.dp)) {
+            Box(Modifier.matchParentSize().clip(CircleShape)) {
+                Icon(Icons.Filled.AccountCircle, null, Modifier.matchParentSize(), tint = TeksSekunderTeman)
+                if (foto != null) {
+                    AsyncImage(foto, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                }
+            }
+            if (status != null) {
+                val warna = if (status.online) Color(0xFF34C759) else Color(0xFF6B6B73)
+                Box(
+                    Modifier.align(Alignment.BottomEnd).size(10.dp)
+                        .background(warna, CircleShape).border(1.dp, KartuTeman, CircleShape)
+                )
             }
         }
-        Text(nama, color = TeksTeman)
+        if (status == null) Text(nama, color = TeksTeman) else {
+            Column(Modifier.weight(1f)) {
+                Text(nama, color = TeksTeman)
+                Text(
+                    teksStatusTeman(status.online, status.judul, status.artis),
+                    color = TeksSekunderTeman,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
