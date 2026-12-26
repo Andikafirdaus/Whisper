@@ -2,7 +2,6 @@ package com.example.whisper.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,15 +19,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,44 +36,47 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import com.example.whisper.akun.StatusAkun
 import com.example.whisper.teman.TemanViewModel
 import com.example.whisper.together.ListenTogetherManager
 import com.example.whisper.together.TogetherStatus
+import com.example.whisper.together.UndanganMasuk
+import com.example.whisper.together.UndanganViewModel
+import com.example.whisper.together.kodeAktif
 import com.example.whisper.ui.components.LocalTinggiDok
-import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.theme.Accent
-import com.example.whisper.ui.theme.OnAccent
-import com.example.whisper.ui.theme.Background
-import com.example.whisper.ui.theme.Border
-import com.example.whisper.ui.theme.Surface
-import com.example.whisper.ui.theme.SurfaceHigh
-import com.example.whisper.ui.theme.TextMuted
-import com.example.whisper.ui.theme.TextPrimary
-import com.example.whisper.ui.theme.TextSecondary
 
 @Composable
-fun TogetherScreen(
+internal fun TogetherScreen(
     onOpenSettings: () -> Unit = {},
-    temanViewModel: TemanViewModel = viewModel()
+    temanViewModel: TemanViewModel = viewModel(),
+    undanganViewModel: UndanganViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val uiState by ListenTogetherManager.uiState.collectAsStateWithLifecycle()
     val temanState by temanViewModel.uiState.collectAsStateWithLifecycle()
 
-    var joinCodeInput by remember { mutableStateOf("") }
+    val undangan by undanganViewModel.masuk.collectAsStateWithLifecycle()
+    val sudahDiajak by undanganViewModel.sudahDiajak.collectAsStateWithLifecycle()
+    val sedangDiajak by undanganViewModel.sedangDiajak.collectAsStateWithLifecycle()
+    val sibuk by undanganViewModel.sibuk.collectAsStateWithLifecycle()
+    val pesan by undanganViewModel.pesan.collectAsStateWithLifecycle()
+    var konfirmasi by remember(temanState.statusAkun) { mutableStateOf<Pair<UndanganMasuk, String>?>(null) }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(Background)
+            .background(LatarBersama)
             .statusBarsPadding(),
         contentPadding = PaddingValues(
             top = 16.dp,
@@ -82,6 +84,16 @@ fun TogetherScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
+        if (temanState.statusAkun !is StatusAkun.Masuk) {
+            item {
+                KartuUndangan {
+                    Text("Masuk dengan Google untuk memakai Bersama", color = TeksBersama)
+                    Button(onClick = onOpenSettings) { Text("Pengaturan") }
+                }
+            }
+            return@LazyColumn
+        }
+
         // Header
         item {
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -90,7 +102,7 @@ fun TogetherScreen(
                     style = MaterialTheme.typography.headlineLarge.copy(
                         fontSize = 30.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        color = TeksBersama
                     )
                 )
                 Spacer(modifier = Modifier.height(4.dp))
@@ -98,7 +110,7 @@ fun TogetherScreen(
                     text = "Dengarkan musik secara sinkron dengan teman.",
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 14.sp,
-                        color = TextSecondary
+                        color = SekunderBersama
                     )
                 )
             }
@@ -106,117 +118,7 @@ fun TogetherScreen(
 
         when (uiState.status) {
             TogetherStatus.TidakTerhubung -> {
-                // Tampilan Belum Terhubung (Buat / Gabung)
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(SurfaceHigh)
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Group,
-                            contentDescription = null,
-                            tint = Accent,
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "Mulai Sesi Bersama",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Buat ruang baru dan bagikan kodenya, atau masuk dengan kode dari temanmu.",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                color = TextSecondary,
-                                textAlign = TextAlign.Center
-                            )
-                        )
-
-                        Spacer(modifier = Modifier.height(24.dp))
-
-                        Button(
-                            onClick = { ListenTogetherManager.createRoom(context) },
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Buat Ruang Baru", fontWeight = FontWeight.Bold, color = OnAccent)
-                        }
-                    }
-                }
-
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(SurfaceHigh)
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "Gabung ke Ruang",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary
-                            ),
-                            modifier = Modifier.align(Alignment.Start)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        OutlinedTextField(
-                            value = joinCodeInput,
-                            onValueChange = { if (it.length <= 6) joinCodeInput = it.uppercase() },
-                            placeholder = { Text("Masukkan 6 huruf kode", color = TextMuted) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Accent,
-                                unfocusedBorderColor = Border,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                cursorColor = Accent
-                            )
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Button(
-                            onClick = { ListenTogetherManager.joinRoom(context, joinCodeInput) },
-                            enabled = joinCodeInput.length == 6,
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Surface,
-                                disabledContainerColor = Surface.copy(alpha = 0.5f)
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Gabung", fontWeight = FontWeight.Bold, color = Accent)
-                        }
-                    }
-                }
-
-                // Tampilkan pesan error jika ada
-                uiState.pesanGalat?.let { error ->
-                    item {
-                        Text(
-                            text = error,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
+                item { Text("Ajak teman yang online untuk mendengarkan bareng.", Modifier.padding(horizontal = 16.dp), color = SekunderBersama) }
             }
 
             TogetherStatus.Menghubungkan -> {
@@ -231,7 +133,7 @@ fun TogetherScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator(color = Accent)
                             Spacer(modifier = Modifier.height(16.dp))
-                            Text("Menghubungkan...", color = TextSecondary)
+                            Text("Menghubungkan...", color = SekunderBersama)
                         }
                     }
                 }
@@ -245,24 +147,12 @@ fun TogetherScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Surface)
-                            .border(1.dp, Border, RoundedCornerShape(16.dp))
+                            .background(KartuBersama)
+                            .border(1.dp, GarisBersama, RoundedCornerShape(16.dp))
                             .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            text = "Kode Ruang",
-                            style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = uiState.kodeRuang ?: "------",
-                            style = MaterialTheme.typography.displayMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = Accent,
-                                letterSpacing = 8.sp
-                            )
-                        )
+                        Text("Ruang bersama", color = TeksBersama, style = MaterialTheme.typography.titleMedium)
                         Spacer(modifier = Modifier.height(16.dp))
 
                         Row(
@@ -270,21 +160,21 @@ fun TogetherScreen(
                             horizontalArrangement = Arrangement.Center,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(if (uiState.isPartnerOnline) Accent.copy(alpha = 0.2f) else SurfaceHigh)
+                                .background(if (uiState.isPartnerOnline) Accent.copy(alpha = 0.2f) else LatarBersama)
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(if (uiState.isPartnerOnline) Accent else TextSecondary)
+                                    .background(if (uiState.isPartnerOnline) Accent else SekunderBersama)
                             )
                             Spacer(modifier = Modifier.size(8.dp))
                             Text(
                                 text = if (uiState.isPartnerOnline) "${uiState.partnerName ?: "Teman"} Online" else "Menunggu Teman...",
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontWeight = FontWeight.Medium,
-                                    color = if (uiState.isPartnerOnline) TextPrimary else TextSecondary
+                                    color = if (uiState.isPartnerOnline) TeksBersama else SekunderBersama
                                 )
                             )
                         }
@@ -294,16 +184,48 @@ fun TogetherScreen(
                         Button(
                             onClick = { ListenTogetherManager.leaveRoom(context) },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = SurfaceHigh),
+                            colors = ButtonDefaults.buttonColors(containerColor = GarisBersama),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("Keluar Ruang", color = TextPrimary, fontWeight = FontWeight.Bold)
+                            Text("Keluar Ruang", color = TeksBersama, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         }
 
+        (pesan ?: undangan.pesan)?.let { teks ->
+            item { Text(teks, Modifier.padding(horizontal = 16.dp), color = SekunderBersama) }
+        }
+        val tindakanAktif = !sibuk && uiState.status != TogetherStatus.Menghubungkan
+        if (undangan.daftar.isNotEmpty()) {
+            item { Text("Undangan", Modifier.padding(horizontal = 16.dp), color = TeksBersama, style = MaterialTheme.typography.titleLarge) }
+            for (ajakan in undangan.daftar) {
+                item(key = "undangan_${ajakan.uidPengirim}") {
+                    KartuUndangan {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            AsyncImage(
+                                model = ajakan.foto?.takeIf { it.isNotBlank() },
+                                contentDescription = null,
+                                modifier = Modifier.size(40.dp).clip(CircleShape).background(GarisBersama),
+                                contentScale = ContentScale.Crop
+                            )
+                            Text("${ajakan.nama} mengajakmu mendengarkan bareng", color = TeksBersama)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(enabled = tindakanAktif, onClick = {
+                                val kodeKini = ListenTogetherManager.uiState.value.kodeAktif()
+                                if (kodeKini != null && kodeKini != ajakan.kodeRuang) konfirmasi = ajakan to kodeKini
+                                else undanganViewModel.gabung(ajakan)
+                            }) { Text("Gabung") }
+                            TextButton(enabled = tindakanAktif, onClick = { undanganViewModel.tolak(ajakan) }) {
+                                Text("Tolak", color = SekunderBersama)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         bagianTeman(
             state = temanState,
             onUbahKode = temanViewModel::ubahKodeInput,
@@ -311,7 +233,42 @@ fun TogetherScreen(
             onTerima = temanViewModel::terimaPermintaan,
             onTolak = temanViewModel::tolakPermintaan,
             onHapus = temanViewModel::hapusTeman,
-            onOpenSettings = onOpenSettings
+            onOpenSettings = onOpenSettings,
+            sudahDiajak = sudahDiajak,
+            sedangDiajak = sedangDiajak,
+            ajakanSibuk = !tindakanAktif,
+            onAjak = { uid -> undanganViewModel.ajak(uid, temanState.statusTeman[uid]?.online == true) }
         )
     }
+    konfirmasi?.let { (ajakan, kodeKini) ->
+        AlertDialog(
+            onDismissRequest = { konfirmasi = null },
+            title = { Text("Keluar dari ruang sekarang?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    konfirmasi = null
+                    undanganViewModel.gabung(ajakan, kodeKini)
+                }) { Text("Keluar & Gabung") }
+            },
+            dismissButton = { TextButton(onClick = { konfirmasi = null }) { Text("Batal") } },
+            containerColor = KartuBersama,
+            titleContentColor = TeksBersama
+        )
+    }
+}
+
+private val LatarBersama = Color(0xFF0B0B0F)
+private val KartuBersama = Color(0xFF1C1C21)
+private val GarisBersama = Color(0xFF2C2C32)
+private val TeksBersama = Color(0xFFF5F5F7)
+private val SekunderBersama = Color(0xFFA1A1A9)
+
+@Composable
+private fun KartuUndangan(konten: @Composable () -> Unit) {
+    val bentuk = RoundedCornerShape(16.dp)
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            .clip(bentuk).background(KartuBersama).border(1.dp, GarisBersama, bentuk).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) { konten() }
 }

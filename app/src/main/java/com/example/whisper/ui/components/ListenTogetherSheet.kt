@@ -1,11 +1,8 @@
 package com.example.whisper.ui.components
 
-import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,13 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,23 +32,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.whisper.akun.AkunRepository
+import com.example.whisper.akun.StatusAkun
 import com.example.whisper.together.ListenTogetherManager
 import com.example.whisper.together.TogetherPreferences
 import com.example.whisper.together.TogetherStatus
@@ -69,32 +60,25 @@ import com.example.whisper.ui.theme.SurfaceHigh
 import com.example.whisper.ui.theme.TextMuted
 import com.example.whisper.ui.theme.TextPrimary
 import com.example.whisper.ui.theme.TextSecondary
-import kotlinx.coroutines.launch
-import java.util.Locale
 
-/**
- * Bottom Sheet Listening Together:
- * - Dengar bareng berdua dengan Firebase Realtime Database lewat REST.
- * - Pengaturan server & nama panggilan dengan validasi.
- * - Buat ruang & Masuk dengan kode 6 karakter.
- * - Salin & Bagikan kode ruang saat terhubung, status pasangan online, dan keluar ruang.
- */
+/** Status ruang dan pengaturan nama panggilan untuk Dengar Bareng. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListenTogetherSheet(
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenTogether: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val scope = rememberCoroutineScope()
 
     val uiState by ListenTogetherManager.uiState.collectAsStateWithLifecycle()
+    val akun = remember(context) { AkunRepository.getInstance(context) }
+    val statusAkun by akun.status.collectAsStateWithLifecycle()
     val prefs = remember(context) { TogetherPreferences(context) }
 
     var nicknameInput by remember { mutableStateOf(prefs.nickname) }
-    var joinCodeInput by remember { mutableStateOf("") }
     var settingsSuccess by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
@@ -121,6 +105,11 @@ fun ListenTogetherSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            if (statusAkun !is StatusAkun.Masuk) {
+                Text("Masuk dengan Google untuk memakai Bersama", color = TextPrimary)
+                Button(onClick = { onDismiss(); onOpenSettings() }) { Text("Pengaturan") }
+                return@Column
+            }
             // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -233,9 +222,6 @@ fun ListenTogetherSheet(
                 }
 
                 TogetherStatus.Terhubung -> {
-                    val code = uiState.kodeRuang ?: ""
-
-                    // Tampilan Kode Ruang Besar
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -246,26 +232,6 @@ fun ListenTogetherSheet(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "KODE RUANG",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextMuted,
-                                letterSpacing = 2.sp
-                            )
-                        )
-
-                        Text(
-                            text = code,
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                fontSize = 32.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary,
-                                letterSpacing = 6.sp
-                            )
-                        )
-
                         // Status pasangan online
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -293,55 +259,6 @@ fun ListenTogetherSheet(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        // Tombol Salin dan Bagikan
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    clipboardManager.setText(AnnotatedString(code))
-                                    Toast.makeText(context, "Kode ruang disalin", Toast.LENGTH_SHORT).show()
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = SurfaceHigh,
-                                    contentColor = TextPrimary
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text(
-                                    text = "Salin",
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-
-                            Button(
-                                onClick = {
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(
-                                            Intent.EXTRA_TEXT,
-                                            "Dengar bareng yuk! Kode ruang: $code"
-                                        )
-                                    }
-                                    context.startActivity(Intent.createChooser(shareIntent, "Bagikan kode ruang"))
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Accent,
-                                    contentColor = OnAccent
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text(
-                                    text = "Bagikan",
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
                     }
 
                     // Tombol Keluar dari Ruang
@@ -364,116 +281,7 @@ fun ListenTogetherSheet(
                 }
 
                 TogetherStatus.TidakTerhubung -> {
-                    // Tombol Buat Ruang
-                    Button(
-                            onClick = {
-                                keyboardController?.hide()
-                                ListenTogetherManager.createRoom(context)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Accent,
-                                contentColor = OnAccent
-                            ),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text(
-                                text = "Buat ruang",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        // Pemisah "atau masuk dengan kode"
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(modifier = Modifier.weight(1f).height(1.dp).background(Border))
-                            Text(
-                                text = "atau masuk dengan kode",
-                                style = MaterialTheme.typography.bodySmall.copy(color = TextMuted)
-                            )
-                            Box(modifier = Modifier.weight(1f).height(1.dp).background(Border))
-                        }
-
-                        // Kolom Kode Ruang & Tombol Masuk
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Surface)
-                                    .border(1.dp, Border, RoundedCornerShape(12.dp))
-                                    .padding(horizontal = 14.dp),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (joinCodeInput.isEmpty()) {
-                                    Text(
-                                        text = "6 KARAKTER",
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            color = TextMuted,
-                                            letterSpacing = 2.sp
-                                        )
-                                    )
-                                }
-                                BasicTextField(
-                                    value = joinCodeInput,
-                                    onValueChange = { newVal ->
-                                        if (newVal.length <= 6) {
-                                            joinCodeInput = newVal.uppercase(Locale.ROOT)
-                                        }
-                                    },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextPrimary,
-                                        letterSpacing = 3.sp
-                                    ),
-                                    cursorBrush = SolidColor(TextPrimary),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    keyboardActions = KeyboardActions(onDone = {
-                                        keyboardController?.hide()
-                                        if (joinCodeInput.length == 6) {
-                                            ListenTogetherManager.joinRoom(context, joinCodeInput)
-                                        }
-                                    }),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-
-                            Button(
-                                onClick = {
-                                    keyboardController?.hide()
-                                    ListenTogetherManager.joinRoom(context, joinCodeInput)
-                                },
-                                enabled = joinCodeInput.length == 6,
-                                modifier = Modifier.height(48.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Accent,
-                                    contentColor = OnAccent,
-                                    disabledContainerColor = Surface,
-                                    disabledContentColor = TextMuted
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text(
-                                    text = "Masuk",
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Button(onClick = { onDismiss(); onOpenTogether() }) { Text("Buka Bersama") }
 
                     // ── Bagian Nama Panggilan ─────────────────────────────────────
                     Column(

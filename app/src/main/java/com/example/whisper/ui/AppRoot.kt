@@ -760,6 +760,16 @@ fun AppRoot(
                     requestNotificationPermissionIfNeeded = requestNotificationPermissionIfNeeded,
                     playerViewModel = playerViewModel,
                     onPlayerClose = { animateExpansionTo(false, 0f) },
+                    onOpenTogether = {
+                        animateExpansionTo(false, 0f)
+                        if (currentRoute != Screen.Together.route) {
+                            navController.navigate(Screen.Together.route) { launchSingleTop = true }
+                        }
+                    },
+                    onOpenSettings = {
+                        animateExpansionTo(false, 0f)
+                        openSettings()
+                    },
                     onOpenAddToPlaylist = {
                         isFromPlayerOptions = true
                         songForOptions = playerState.currentSong
@@ -957,6 +967,8 @@ fun PlayerScreenContents(
     requestNotificationPermissionIfNeeded: () -> Unit,
     playerViewModel: PlayerViewModel,
     onPlayerClose: () -> Unit,
+    onOpenTogether: () -> Unit,
+    onOpenSettings: () -> Unit,
     onOpenAddToPlaylist: () -> Unit,
     onNavigateToArtist: (String) -> Unit,
     onNavigateToAlbum: (String) -> Unit
@@ -1004,7 +1016,9 @@ fun PlayerScreenContents(
             onClearQueue = playerViewModel::bersihkanAntrean,
             onOpenAddToPlaylist = onOpenAddToPlaylist,
             onNavigateToArtist = onNavigateToArtist,
-            onNavigateToAlbum = onNavigateToAlbum
+            onNavigateToAlbum = onNavigateToAlbum,
+            onOpenTogether = onOpenTogether,
+            onOpenSettings = onOpenSettings
         )
     }
 }

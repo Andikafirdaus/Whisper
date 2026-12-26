@@ -220,6 +220,8 @@ fun PlayerScreen(
     onOpenAddToPlaylist: () -> Unit = {},
     onNavigateToArtist: (String) -> Unit = {},
     onNavigateToAlbum: (String) -> Unit = {},
+    onOpenTogether: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     CompositionLocalProvider(LocalAppColors provides DarkAppColors) {
@@ -778,7 +780,9 @@ fun PlayerScreen(
 
         if (showTogetherSheet) {
             ListenTogetherSheet(
-                onDismiss = { showTogetherSheet = false }
+                onDismiss = { showTogetherSheet = false },
+                onOpenTogether = onOpenTogether,
+                onOpenSettings = onOpenSettings
             )
         }
     }

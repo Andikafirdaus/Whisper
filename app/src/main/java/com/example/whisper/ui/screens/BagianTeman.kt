@@ -49,6 +49,8 @@ import com.example.whisper.teman.StatusTeman
 import com.example.whisper.teman.Teman
 import com.example.whisper.teman.TemanUiState
 import com.example.whisper.teman.teksStatusTeman
+import com.example.whisper.together.IzinAjak
+import com.example.whisper.together.putuskanBolehAjak
 import com.example.whisper.ui.components.AppIcons
 
 private val LatarTeman = Color(0xFF0B0B0F)
@@ -64,7 +66,11 @@ internal fun LazyListScope.bagianTeman(
     onTerima: (String) -> Unit,
     onTolak: (String) -> Unit,
     onHapus: (String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    sudahDiajak: Set<String>,
+    sedangDiajak: String?,
+    ajakanSibuk: Boolean,
+    onAjak: (String) -> Unit
 ) {
     item(key = "bagian_teman") {
         val sibuk = state.sedangMenambah || state.uidSedangDiproses != null
@@ -121,7 +127,7 @@ internal fun LazyListScope.bagianTeman(
                         }
                     }
                 }
-                DaftarTeman(state, sibuk) { konfirmasi = it }
+                DaftarTeman(state, sibuk, sudahDiajak, sedangDiajak, ajakanSibuk, onAjak) { konfirmasi = it }
             }
         }
         konfirmasi?.let { teman ->
@@ -143,7 +149,15 @@ internal fun LazyListScope.bagianTeman(
 }
 
 @Composable
-private fun DaftarTeman(state: TemanUiState, sibuk: Boolean, onKonfirmasi: (Teman) -> Unit) {
+private fun DaftarTeman(
+    state: TemanUiState,
+    sibuk: Boolean,
+    sudahDiajak: Set<String>,
+    sedangDiajak: String?,
+    ajakanSibuk: Boolean,
+    onAjak: (String) -> Unit,
+    onKonfirmasi: (Teman) -> Unit
+) {
     Text("Teman", color = TeksTeman)
     state.galatDaftar?.let { Text(it, color = TeksSekunderTeman) }
     if (state.daftarTeman.isEmpty() && state.galatDaftar == null) {
@@ -160,6 +174,20 @@ private fun DaftarTeman(state: TemanUiState, sibuk: Boolean, onKonfirmasi: (Tema
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     ProfilTeman(teman.nama, teman.urlFoto, state.statusTeman[teman.uid] ?: StatusTeman())
+                }
+                val izin = putuskanBolehAjak(
+                    state.statusTeman[teman.uid]?.online == true, teman.uid in sudahDiajak, ajakanSibuk
+                )
+                if (izin == IzinAjak.SedangMemproses && sedangDiajak == teman.uid) {
+                    CircularProgressIndicator(Modifier.size(16.dp), color = TeksTeman, strokeWidth = 2.dp)
+                } else {
+                    TextButton(onClick = { onAjak(teman.uid) }, enabled = izin == IzinAjak.Boleh) {
+                        Text(
+                            if (izin == IzinAjak.SudahDiajak) "Terkirim" else "Ajak",
+                            color = if (izin == IzinAjak.Boleh) TeksTeman else TeksSekunderTeman,
+                            maxLines = 1
+                        )
+                    }
                 }
                 MenuTeman(teman.uid, sibuk) { onKonfirmasi(teman) }
             }
