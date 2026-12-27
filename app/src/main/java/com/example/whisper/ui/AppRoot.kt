@@ -71,6 +71,8 @@ import com.example.whisper.ui.components.DokWhisper
 import com.example.whisper.ui.components.JarakBawahDok
 import com.example.whisper.ui.components.KeadaanDok
 import com.example.whisper.ui.components.LocalTinggiDok
+import com.example.whisper.ui.components.TinggiMinimumBarisPemutarDok
+import com.example.whisper.ui.components.tinggiDokTerbuka
 import com.example.whisper.ui.components.PelacakGulirDok
 import com.example.whisper.ui.components.SongOptionsSheet
 import com.example.whisper.ui.navigation.Screen
@@ -297,7 +299,12 @@ fun AppRoot(
     val playerCoversDock by remember { derivedStateOf { expansion.value > 0.5f } }
     val showDock = !playerCoversDock && (isMainTab || hasSong)
     var cardHeightPx by remember { mutableIntStateOf(0) }
-    val dockBottomPadding = if (showDock) with(density) { cardHeightPx.toDp() } + JarakBawahDok else 0.dp
+    var playerRowHeightPx by remember(density) { mutableIntStateOf(0) }
+    val playerRowHeight = if (playerRowHeightPx > 0) {
+        with(density) { playerRowHeightPx.toDp() }
+    } else TinggiMinimumBarisPemutarDok
+    val expandedDockHeight = tinggiDokTerbuka(playerRowHeight, hasSong, isMainTab)
+    val dockBottomPadding = if (showDock) expandedDockHeight + JarakBawahDok else 0.dp
     val appColors = LocalAppColors.current
     val mainTabColors = remember(appColors, isMainTab) {
         if (isMainTab && appColors.isDark) appColors.copy(background = Color(0xFF0B0B0F)) else appColors
@@ -308,9 +315,13 @@ fun AppRoot(
             .background(mainTabColors.background)
             .onSizeChanged { rootHeightPx = it.height }
     ) {
-        var keadaanDok by remember(currentRoute) { mutableStateOf(KeadaanDok.TERBUKA) }
-        val scrollDock = isMainTab && !playerCoversDock
-        val pelacak = remember(currentRoute) { PelacakGulirDok() }
+        var keadaanDok by remember(currentRoute, hasSong) { mutableStateOf(KeadaanDok.TERBUKA) }
+        val scrollDock = isMainTab && !playerCoversDock && hasSong
+        val pelacak = remember(currentRoute, hasSong) { PelacakGulirDok() }
+        val bukaDok: () -> Unit = {
+            pelacak.reset()
+            keadaanDok = KeadaanDok.TERBUKA
+        }
         val navBarScrollConnection = remember(pelacak, density, scrollDock) {
             object : NestedScrollConnection {
                 override fun onPostScroll(
@@ -322,7 +333,7 @@ fun AppRoot(
                         // Sisa gerak ke bawah menandakan daftar sudah mencapai awal.
                         val palingAtas = available.y > 0.5f
                         if (palingAtas || source == NestedScrollSource.UserInput) {
-                            keadaanDok = pelacak.onGulir(-consumed.y / density.density, palingAtas)
+                            keadaanDok = pelacak.onGulir(-consumed.y / density.density, palingAtas, adaLagu = hasSong)
                         }
                     }
                     return Offset.Zero
@@ -775,7 +786,11 @@ fun AppRoot(
                     requestNotificationPermissionIfNeeded()
                     playerViewModel.berikutnya()
                 },
+                onExpandDock = bukaDok,
+                onPlayerRowHeightChanged = { playerRowHeightPx = it },
+                adaUndangan = adaUndanganBelumDijawab(daftarUndangan),
                 onNavigate = { screen ->
+                    bukaDok()
                     if (currentRoute != screen.route) {
                         navController.navigate(screen.route) {
                             popUpTo(navController.graph.findStartDestination().id) { saveState = true }

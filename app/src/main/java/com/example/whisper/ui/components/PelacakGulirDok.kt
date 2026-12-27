@@ -3,37 +3,23 @@ package com.example.whisper.ui.components
 enum class KeadaanDok { TERBUKA, MENCIUT }
 
 class PelacakGulirDok(
-    private val ambangMenciutDp: Float = 32f,
-    private val ambangBukaDp: Float = 16f
+    private val ambangMenciutDp: Float = AmbangMenciutDok,
+    private val ambangBukaDp: Float = AmbangBukaDok
 ) {
-    private var keadaan = KeadaanDok.TERBUKA
-    private var akumulasi = 0f
+    private var hasil = HasilDok(collapsed = false, akumulasi = 0f)
 
-    fun onGulir(deltaDp: Float, diPalingAtas: Boolean): KeadaanDok {
+    fun onGulir(deltaDp: Float, diPalingAtas: Boolean, adaLagu: Boolean = true): KeadaanDok {
         if (diPalingAtas) {
             reset()
-            return keadaan
+        } else {
+            // Konvensi lama pelacak: delta positif berarti menuju bawah daftar.
+            hasil = keputusanDok(hasil.akumulasi, -deltaDp, hasil.collapsed, adaLagu,
+                ambang = ambangMenciutDp, ambangBuka = ambangBukaDp)
         }
-        if (deltaDp == 0f) return keadaan
-        if ((deltaDp > 0f && akumulasi < 0f) || (deltaDp < 0f && akumulasi > 0f)) {
-            akumulasi = 0f
-        }
-        akumulasi += deltaDp
-        when {
-            keadaan == KeadaanDok.TERBUKA && akumulasi >= ambangMenciutDp -> {
-                keadaan = KeadaanDok.MENCIUT
-                akumulasi = 0f
-            }
-            keadaan == KeadaanDok.MENCIUT && akumulasi <= -ambangBukaDp -> {
-                keadaan = KeadaanDok.TERBUKA
-                akumulasi = 0f
-            }
-        }
-        return keadaan
+        return if (hasil.collapsed) KeadaanDok.MENCIUT else KeadaanDok.TERBUKA
     }
 
     fun reset() {
-        keadaan = KeadaanDok.TERBUKA
-        akumulasi = 0f
+        hasil = HasilDok(collapsed = false, akumulasi = 0f)
     }
 }

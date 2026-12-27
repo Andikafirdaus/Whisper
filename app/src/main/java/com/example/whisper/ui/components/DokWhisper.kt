@@ -1,13 +1,15 @@
 package com.example.whisper.ui.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,26 +43,49 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.whisper.data.model.Song
 import com.example.whisper.ui.navigation.Screen
+import com.example.whisper.ui.screens.AbuSampulCari
+import com.example.whisper.ui.theme.Motion
 import com.example.whisper.ui.theme.DarkAppColors
 
-// Tinggi dok yang terukur, termasuk jarak bawah 20dp, tanpa inset sistem.
+// Ruang untuk dok dalam keadaan terbuka termasuk jarak bawah, tanpa inset sistem.
 internal val LocalTinggiDok = compositionLocalOf { 0.dp }
 internal val JarakBawahDok = 20.dp
 private val LatarDok = Color(0xFF1C1C21)
 private val GarisDok = Color(0xFF2C2C32)
 private val TeksDok = DarkAppColors.textPrimary
 private val TeksRedupDok = Color(0xFFA1A1A9)
-private const val DurasiDok = 220
+internal val TinggiMinimumBarisPemutarDok = 44.dp
+private val PaddingAtasPemutarDok = 12.dp
+private val PaddingBawahPemutarDok = 10.dp
+private val TinggiProgresDok = 2.dp
+private val TinggiTabDok = 50.dp
+private val PaddingAtasTabDok = 8.dp
+private val PaddingBawahTabDok = 10.dp
+private val PaddingBawahTanpaTab = 8.dp
+
+internal fun tinggiDokTerbuka(tinggiBarisPemutar: Dp, adaLagu: Boolean, adaTab: Boolean): Dp {
+    val tinggiPemutar = if (adaLagu) {
+        tinggiBarisPemutar + PaddingAtasPemutarDok + PaddingBawahPemutarDok + TinggiProgresDok
+    } else 0.dp
+    val tinggiNavigasi = when {
+        adaTab -> TinggiTabDok + PaddingAtasTabDok + PaddingBawahTabDok
+        adaLagu -> PaddingBawahTanpaTab
+        else -> 0.dp
+    }
+    return tinggiPemutar + tinggiNavigasi
+}
 
 private fun ikonDok(nama: String, data: String, isi: Boolean = false): ImageVector {
     val tinta = SolidColor(Color.White)
@@ -101,65 +126,64 @@ internal fun DokWhisper(
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
     onNavigate: (Screen) -> Unit,
+    onExpandDock: () -> Unit,
+    onPlayerRowHeightChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
     adaUndangan: Boolean = false
 ) {
-    val menciut = tampilkanNavigasi && keadaan == KeadaanDok.MENCIUT
+    val menciut = song != null && tampilkanNavigasi && keadaan == KeadaanDok.MENCIUT
     val bentuk = RoundedCornerShape(28.dp)
-    val lebarTabRingkas by animateDpAsState(
-        targetValue = if (menciut) 48.dp else 56.dp,
-        animationSpec = if (shouldAnimate) tween(DurasiDok) else snap(),
-        label = "Lebar tab dok"
+    val penciutan by animateFloatAsState(
+        targetValue = if (menciut) 1f else 0f,
+        animationSpec = if (shouldAnimate) Motion.Gentle else snap(),
+        label = "Penciutan dok"
     )
-    AnimatedContent(
-        targetState = menciut,
-        transitionSpec = {
-            if (shouldAnimate) {
-                (fadeIn(tween(DurasiDok)) togetherWith fadeOut(tween(DurasiDok)))
-                    .using(SizeTransform { _, _ -> tween(DurasiDok) })
+    val klikKartu = if (menciut) {
+        Modifier.clickable(role = Role.Button, onClickLabel = "Tampilkan tab", onClick = onExpandDock)
+    } else Modifier
+    Column(modifier.fillMaxWidth().clip(bentuk).background(LatarDok).border(1.dp, GarisDok, bentuk)
+        .then(klikKartu)) {
+        if (song != null) {
+            if (penciutan > 0f) {
+                Box(Modifier.fillMaxWidth().height(12.dp * penciutan), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.size(36.dp, 4.dp * penciutan).background(AbuSampulCari, RoundedCornerShape(2.dp)))
+                }
+            }
+            BarisPemutarDok(
+                song, isPlaying, isBuffering, onOpenPlayer, onTogglePlayPause, onNext,
+                paddingAtas = PaddingAtasPemutarDok - 4.dp * penciutan,
+                onHeightChanged = onPlayerRowHeightChanged,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(TinggiProgresDok).background(GarisDok)) {
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(TinggiProgresDok).background(TeksDok))
+            }
+            if (tampilkanNavigasi) {
+                Spacer(Modifier.height(12.dp * penciutan))
             } else {
-                (fadeIn(snap()) togetherWith fadeOut(snap()))
-                    .using(SizeTransform { _, _ -> snap() })
+                Spacer(Modifier.height(PaddingBawahTanpaTab))
             }
-        },
-        modifier = modifier.fillMaxWidth().clip(bentuk).background(LatarDok).border(1.dp, GarisDok, bentuk),
-        contentAlignment = Alignment.BottomCenter,
-        label = "Dok Whisper"
-    ) { ringkas ->
-        if (ringkas) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+        }
+        if (tampilkanNavigasi) {
+            val peredam = Motion.Gentle.dampingRatio
+            val kekakuan = Motion.Gentle.stiffness
+            AnimatedVisibility(
+                visible = !menciut,
+                enter = if (shouldAnimate) {
+                    fadeIn(Motion.Gentle) + slideInVertically(spring(peredam, kekakuan)) { it } +
+                        expandVertically(spring(peredam, kekakuan), expandFrom = Alignment.Top)
+                } else fadeIn(snap()),
+                exit = if (shouldAnimate) {
+                    fadeOut(Motion.Gentle) + slideOutVertically(spring(peredam, kekakuan)) { it } +
+                        shrinkVertically(spring(peredam, kekakuan), shrinkTowards = Alignment.Top)
+                } else fadeOut(snap())
             ) {
-                val sisi = if (song == null) Modifier.weight(1f) else Modifier.width(lebarTabRingkas)
-                TabNavigasiDok(Screen.Beranda, BerandaDok, currentRoute, onNavigate, sisi)
-                if (song != null) {
-                    BarisPemutarDok(
-                        song, isPlaying, isBuffering, true, onOpenPlayer,
-                        onTogglePlayPause, onNext, Modifier.weight(1f)
-                    )
-                }
-                TabNavigasiDok(Screen.Cari, CariDok, currentRoute, onNavigate, sisi)
-            }
-        } else {
-            Column(Modifier.fillMaxWidth()) {
-                if (song != null) {
-                    BarisPemutarDok(
-                        song, isPlaying, isBuffering, false, onOpenPlayer,
-                        onTogglePlayPause, onNext, Modifier.fillMaxWidth()
-                    )
-                    Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(2.dp).background(GarisDok)) {
-                        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(2.dp).background(TeksDok))
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp,
+                    top = PaddingAtasTabDok, bottom = PaddingBawahTabDok)) {
+                    TabDok.forEach { (tab, icon) ->
+                        TabNavigasiDok(tab, icon, currentRoute, onNavigate, Modifier.weight(1f), adaUndangan,
+                            aktifDitekan = !menciut)
                     }
-                }
-                if (tampilkanNavigasi) {
-                    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp)) {
-                        TabDok.forEach { (tab, icon) ->
-                            TabNavigasiDok(tab, icon, currentRoute, onNavigate, Modifier.weight(1f), adaUndangan)
-                        }
-                    }
-                } else if (song != null) {
-                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
@@ -173,14 +197,15 @@ private fun TabNavigasiDok(
     currentRoute: String,
     onNavigate: (Screen) -> Unit,
     modifier: Modifier,
-    adaUndangan: Boolean = false
+    adaUndangan: Boolean,
+    aktifDitekan: Boolean
 ) {
     val aktif = tab.route == currentRoute
     val tampilkanTitik = tab == Screen.Together && adaUndangan
     val label = if (tampilkanTitik) "Bersama, ada undangan" else if (tab == Screen.Together) "Bareng" else tab.title
     Box(
-        modifier.height(50.dp)
-            .clickable(role = Role.Tab) { onNavigate(tab) }
+        modifier.height(TinggiTabDok)
+            .clickable(enabled = aktifDitekan, role = Role.Tab) { onNavigate(tab) }
             .semantics { selected = aktif },
         contentAlignment = Alignment.Center
     ) {
@@ -203,14 +228,14 @@ private fun BarisPemutarDok(
     song: Song,
     isPlaying: Boolean,
     isBuffering: Boolean,
-    ringkas: Boolean,
     onOpenPlayer: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
+    paddingAtas: Dp,
+    onHeightChanged: (Int) -> Unit,
     modifier: Modifier
 ) {
     val bukaPemutar by rememberUpdatedState(onOpenPlayer)
-    val ukuranSampul = if (ringkas) 36.dp else 44.dp
     Row(
         modifier.clickable(role = Role.Button, onClickLabel = "Buka pemutar penuh", onClick = onOpenPlayer)
             .pointerInput(Unit) {
@@ -225,17 +250,16 @@ private fun BarisPemutarDok(
                     }
                 }
             }
-            .then(if (ringkas) Modifier else Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp)),
+            .padding(start = 16.dp, end = 16.dp, top = paddingAtas, bottom = PaddingBawahPemutarDok)
+            .onSizeChanged { onHeightChanged(it.height) },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AlbumArt(song, Modifier.size(ukuranSampul), RoundedCornerShape(10.dp), ukuranSampul)
-        Spacer(Modifier.width(if (ringkas) 6.dp else 12.dp))
+        AlbumArt(song, Modifier.size(TinggiMinimumBarisPemutarDok), RoundedCornerShape(10.dp), TinggiMinimumBarisPemutarDok)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(song.title, color = TeksDok, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!ringkas) {
-                Text(song.artist, color = TeksRedupDok, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            Text(song.artist, color = TeksRedupDok, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         KontrolPemutarDok(isPlaying, isBuffering, onTogglePlayPause, onNext)
     }
