@@ -324,8 +324,16 @@ fun AppRoot(
                         libraryState = libraryState,
                         playerViewModel = playerViewModel,
                         playlistViewModel = playlistViewModel,
-                        onNavigateToMenu = { route ->
-                            navController.navigate(route)
+                        requiredPermission = libraryViewModel.getRequiredPermission(),
+                        onPermissionGranted = libraryViewModel::muat,
+                        currentSongId = playerState.currentSong?.id,
+                        onPlaySong = handlePlaySong,
+                        onOpenAddToPlaylist = {
+                            isFromPlayerOptions = false
+                            songForOptions = it
+                        },
+                        onNavigateToPlaylist = { playlistId ->
+                            navController.navigate(Screen.DaftarPutar.createRoute(playlistId))
                         },
                         onOpenSettings = openSettings
                     )

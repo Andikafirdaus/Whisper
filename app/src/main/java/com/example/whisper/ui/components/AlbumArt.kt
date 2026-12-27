@@ -48,7 +48,8 @@ fun AlbumArt(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(12.dp),
     sizeDp: Dp = 52.dp,
-    customSizePx: Int? = null
+    customSizePx: Int? = null,
+    fallbackColor: androidx.compose.ui.graphics.Color = song.coverColor
 ) {
     val density = LocalDensity.current
     val sizePx = remember(sizeDp, density, customSizePx) {
@@ -67,7 +68,7 @@ fun AlbumArt(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(song.coverColor),
+            .background(fallbackColor),
         contentAlignment = Alignment.Center
     ) {
         if (isOnlineThumb) {

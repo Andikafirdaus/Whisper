@@ -42,9 +42,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.whisper.data.coverColor
 import com.example.whisper.data.model.Song
 import com.example.whisper.ui.theme.Background
 import com.example.whisper.ui.theme.Surface
@@ -298,12 +300,14 @@ fun PlaylistTopBar(
 fun PlaylistCollageCover(
     coverUri: String?,
     songs: List<Song>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    jarak: Dp = 0.dp,
+    warnaKosong: Color? = null
 ) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SurfaceHigh),
+            .background(warnaKosong ?: SurfaceHigh),
         contentAlignment = Alignment.Center
     ) {
         when {
@@ -318,6 +322,7 @@ fun PlaylistCollageCover(
                 )
             }
             // 2. Playlist kosong
+            songs.isEmpty() && warnaKosong != null -> Unit
             songs.isEmpty() -> {
                 Icon(
                     imageVector = AppIcons.Library,
@@ -332,7 +337,8 @@ fun PlaylistCollageCover(
                     song = songs[0],
                     shape = RoundedCornerShape(0.dp),
                     modifier = Modifier.fillMaxSize(),
-                    sizeDp = 260.dp
+                    sizeDp = 260.dp,
+                    fallbackColor = warnaKosong ?: songs[0].coverColor
                 )
             }
             // 4. Kolase 2x2 untuk 2, 3, atau 4+ lagu
@@ -342,11 +348,12 @@ fun PlaylistCollageCover(
                     3 -> listOf(songs[0], songs[1], songs[2], songs[0])
                     else -> songs.take(4)
                 }
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(jarak)) {
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(jarak)) {
                         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                             AlbumArt(
                                 song = slots[0],
+                                fallbackColor = warnaKosong ?: slots[0].coverColor,
                                 shape = RoundedCornerShape(0.dp),
                                 modifier = Modifier.fillMaxSize(),
                                 sizeDp = 130.dp
@@ -355,16 +362,18 @@ fun PlaylistCollageCover(
                         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                             AlbumArt(
                                 song = slots[1],
+                                fallbackColor = warnaKosong ?: slots[1].coverColor,
                                 shape = RoundedCornerShape(0.dp),
                                 modifier = Modifier.fillMaxSize(),
                                 sizeDp = 130.dp
                             )
                         }
                     }
-                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(jarak)) {
                         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                             AlbumArt(
                                 song = slots[2],
+                                fallbackColor = warnaKosong ?: slots[2].coverColor,
                                 shape = RoundedCornerShape(0.dp),
                                 modifier = Modifier.fillMaxSize(),
                                 sizeDp = 130.dp
@@ -373,6 +382,7 @@ fun PlaylistCollageCover(
                         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                             AlbumArt(
                                 song = slots[3],
+                                fallbackColor = warnaKosong ?: slots[3].coverColor,
                                 shape = RoundedCornerShape(0.dp),
                                 modifier = Modifier.fillMaxSize(),
                                 sizeDp = 130.dp

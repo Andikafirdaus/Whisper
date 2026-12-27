@@ -1,84 +1,75 @@
 package com.example.whisper.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.whisper.data.model.Song
 import com.example.whisper.ui.components.LocalTinggiDok
-import com.example.whisper.ui.components.AppIcons
-import com.example.whisper.ui.components.SearchBarField
-import com.example.whisper.ui.theme.Accent
-import com.example.whisper.ui.theme.Background
-import com.example.whisper.ui.theme.SurfaceHigh
-import com.example.whisper.ui.theme.TextMuted
-import com.example.whisper.ui.theme.TextPrimary
-import com.example.whisper.ui.theme.TextSecondary
 import com.example.whisper.viewmodels.LibraryUiState
 import com.example.whisper.viewmodels.PlayerViewModel
 import com.example.whisper.viewmodels.PlaylistViewModel
-import java.util.Locale
-
-data class LibraryMenuItem(
-    val icon: ImageVector,
-    val title: String,
-    val route: String,
-    val countProvider: () -> Int?
-)
 
 @Composable
 fun LibraryScreen(
     libraryState: LibraryUiState,
     playerViewModel: PlayerViewModel,
     playlistViewModel: PlaylistViewModel,
-    onNavigateToMenu: (String) -> Unit,
-    onOpenSettings: () -> Unit = {}
+    requiredPermission: String,
+    onPermissionGranted: () -> Unit,
+    currentSongId: String?,
+    onPlaySong: (Song, List<Song>) -> Unit,
+    onOpenAddToPlaylist: (Song) -> Unit,
+    onNavigateToPlaylist: (Long) -> Unit,
+    onOpenSettings: () -> Unit
 ) {
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val imePadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-
+    var tab by rememberSaveable { mutableStateOf<TabPustaka?>(null) }
+    val queries = TabPustaka.entries.map { bagian -> key(bagian) { rememberSaveable { mutableStateOf("") } } }
+    val songOrders = TabPustaka.entries.map { bagian ->
+        key(bagian) { rememberSaveable { mutableStateOf(UrutanLagu.TERBARU) } }
+    }
+    var playlistOrder by rememberSaveable { mutableStateOf(UrutanDaftarPutar.TERBARU) }
+    val fokus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val bukaTab: (TabPustaka?) -> Unit = {
+        fokus.clearFocus()
+        keyboard?.hide()
+        tab = it
+    }
+    BackHandler(enabled = tab != null) { bukaTab(null) }
+    val bawah = LocalTinggiDok.current + 24.dp + maxOf(
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+        WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    )
+    val dialogs = remember { DialogDaftarPutarState() }
     val playlists by playlistViewModel.playlists.collectAsState(initial = emptyList())
     val rawFavorites by playerViewModel.getFavorites().collectAsState(initial = emptyList())
     val rawHistory by playerViewModel.historyRepository.getRecent(100).collectAsState(initial = emptyList())
@@ -108,198 +99,6 @@ fun LibraryScreen(
             }
         }
     }
-
-    val localSongsCount = if (libraryState is LibraryUiState.Berisi) libraryState.daftar.size else null
-
-    val menuItems = listOf(
-        LibraryMenuItem(
-            icon = AppIcons.MusicNote,
-            title = "Lagu di HP",
-            route = "lagu_di_hp",
-            countProvider = { localSongsCount }
-        ),
-        LibraryMenuItem(
-            icon = AppIcons.Library,
-            title = "Daftar putar",
-            route = "daftar_putar_list",
-            countProvider = { playlists.size }
-        ),
-        LibraryMenuItem(
-            icon = AppIcons.Favorite,
-            title = "Lagu disukai",
-            route = "lagu_disukai",
-            countProvider = { favorites.size }
-        ),
-        LibraryMenuItem(
-            icon = AppIcons.History,
-            title = "Riwayat",
-            route = "riwayat_putar",
-            countProvider = { history.size }
-        )
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Background)
-            .statusBarsPadding()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Pustaka",
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-            )
-            IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = AppIcons.Settings,
-                    contentDescription = "Pengaturan",
-                    tint = TextSecondary
-                )
-            }
-        }
-
-        SearchBarField(
-            query = searchQuery,
-            onQueryChange = { searchQuery = it },
-            onSearch = { keyboardController?.hide() },
-            modifier = Modifier.padding(horizontal = 16.dp),
-            showClearButton = true,
-            onClear = { searchQuery = "" }
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        val displayQuery = remember(searchQuery) { searchQuery.trim() }
-        val normalizedQuery = remember(displayQuery) { displayQuery.lowercase(Locale.ROOT) }
-
-        if (normalizedQuery.isEmpty()) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp, end = 16.dp,
-                    bottom = LocalTinggiDok.current + bottomInset + imePadding
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(menuItems) { item ->
-                    LibraryMenuRow(
-                        item = item,
-                        onClick = { onNavigateToMenu(item.route) }
-                    )
-                }
-            }
-        } else {
-            SearchResultsView(
-                query = normalizedQuery,
-                displayQuery = displayQuery,
-                libraryState = libraryState,
-                favorites = favorites,
-                history = history,
-                playlists = playlists,
-                playlistViewModel = playlistViewModel,
-                playerViewModel = playerViewModel,
-                bottomInset = bottomInset,
-                imePadding = imePadding
-            )
-        }
-    }
-}
-
-@Composable
-private fun LibraryMenuRow(
-    item: LibraryMenuItem,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(SurfaceHigh),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = item.icon,
-                contentDescription = null,
-                tint = Accent,
-                modifier = Modifier.size(28.dp)
-            )
-        }
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            val count = item.countProvider()
-            if (count != null) {
-                Spacer(modifier = Modifier.height(4.dp))
-                val countText = when (item.title) {
-                    "Lagu di HP" -> "$count lagu"
-                    "Daftar putar" -> "$count daftar putar"
-                    "Lagu disukai" -> "$count lagu"
-                    "Riwayat" -> "$count lagu"
-                    else -> "$count item"
-                }
-                Text(
-                    text = countText,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 13.sp,
-                        color = TextSecondary
-                    )
-                )
-            }
-        }
-
-        Icon(
-            imageVector = AppIcons.ChevronRight,
-            contentDescription = null,
-            tint = TextMuted,
-            modifier = Modifier.size(24.dp)
-        )
-    }
-}
-
-@Composable
-private fun SearchResultsView(
-    query: String,
-    displayQuery: String,
-    libraryState: LibraryUiState,
-    favorites: List<Song>,
-    history: List<Song>,
-    playlists: List<com.example.whisper.data.local.Playlist>,
-    playlistViewModel: PlaylistViewModel,
-    playerViewModel: PlayerViewModel,
-    bottomInset: Dp,
-    imePadding: Dp = 0.dp
-) {
-    val context = LocalContext.current
-
     val localSongs = if (libraryState is LibraryUiState.Berisi) {
         remember(libraryState.daftar, context) {
             libraryState.daftar.filter { song ->
@@ -317,209 +116,71 @@ private fun SearchResultsView(
         emptyList()
     }
 
-    val filteredLocalSongs = remember(localSongs, query) {
-        localSongs.filter { song ->
-            val title = song.title.trim().lowercase(Locale.ROOT)
-            val artist = song.artist.trim().lowercase(Locale.ROOT)
-            title.contains(query) || artist.contains(query)
-        }
-    }
-
-    val filteredFavorites = remember(favorites, query) {
-        favorites.filter { song ->
-            val title = song.title.trim().lowercase(Locale.ROOT)
-            val artist = song.artist.trim().lowercase(Locale.ROOT)
-            title.contains(query) || artist.contains(query)
-        }
-    }
-
-    val filteredHistory = remember(history, query) {
-        history.filter { song ->
-            val title = song.title.trim().lowercase(Locale.ROOT)
-            val artist = song.artist.trim().lowercase(Locale.ROOT)
-            title.contains(query) || artist.contains(query)
-        }
-    }
-
-    val filteredPlaylists = remember(playlists, query) {
-        playlists.filter { playlist ->
-            playlist.name.trim().lowercase(Locale.ROOT).contains(query)
-        }
-    }
-
-    val allResults = filteredLocalSongs + filteredFavorites + filteredHistory
-    val hasAnyResults = allResults.isNotEmpty() || filteredPlaylists.isNotEmpty()
-
-    if (!hasAnyResults) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "Tidak ada hasil untuk '$displayQuery'",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 15.sp,
-                    color = TextSecondary
-                )
-            )
-        }
-    } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp, end = 16.dp,
-                bottom = LocalTinggiDok.current + bottomInset + imePadding
-            ),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (filteredPlaylists.isNotEmpty()) {
+    Column(Modifier.fillMaxSize().background(LatarPustaka).statusBarsPadding().padding(top = 8.dp)) {
+        val aktif = tab
+        if (aktif == null) {
+            LazyColumn(contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = bawah)) {
                 item {
-                    Text(
-                        text = "Daftar putar",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextSecondary
-                        ),
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
+                    HeaderPustaka(onOpenSettings, onBuat = { dialogs.buat = true })
+                    Spacer(Modifier.height(14.dp))
                 }
-                items(filteredPlaylists, key = { "pl_${it.id}" }) { playlist ->
-                    val songs by playlistViewModel.getSongsForPlaylist(playlist.id)
-                        .collectAsState(initial = emptyList())
-                    PlaylistSearchRow(
-                        playlist = playlist,
-                        songCount = songs.size,
-                        onClick = {}
-                    )
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        listOf(TabPustaka.FAVORIT, TabPustaka.DI_HP, TabPustaka.DAFTAR_PUTAR, TabPustaka.RIWAYAT)
+                            .chunked(2).forEach { baris ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    baris.forEach { tujuan ->
+                                        PintasanPustaka(tujuan, Modifier.weight(1f)) { bukaTab(tujuan) }
+                                    }
+                                }
+                            }
+                    }
+                }
+                if (history.isNotEmpty()) {
+                    item {
+                        JudulBagianPustaka("Terakhir diputar") { bukaTab(TabPustaka.RIWAYAT) }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(history.take(10)) { song -> KartuRiwayatPustaka(song) { onPlaySong(song, history) } }
+                        }
+                    }
+                }
+                if (playlists.isNotEmpty()) {
+                    item { JudulBagianPustaka("Daftar putar") { bukaTab(TabPustaka.DAFTAR_PUTAR) } }
+                    items(playlists.take(3), key = { it.id }) { playlist ->
+                        BarisDaftarPutarPustaka(playlist, playlistViewModel, dialogs) { onNavigateToPlaylist(playlist.id) }
+                    }
                 }
             }
-
-            if (allResults.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "Lagu",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextSecondary
-                        ),
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
+        } else {
+            HeaderPustaka(onOpenSettings, onBuat = { dialogs.buat = true }, Modifier.padding(horizontal = 24.dp))
+            val query = queries[aktif.ordinal]
+            val order = songOrders[aktif.ordinal]
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                Spacer(Modifier.height(14.dp))
+                if (aktif == TabPustaka.DAFTAR_PUTAR) {
+                    CariDanUrutPustaka(query.value, { query.value = it }, "Cari daftar putar",
+                        UrutanDaftarPutar.entries, playlistOrder, { it.label }, { playlistOrder = it })
+                } else {
+                    CariDanUrutPustaka(query.value, { query.value = it }, "Cari di pustaka",
+                        UrutanLagu.entries, order.value, { it.label }, { order.value = it })
                 }
-                items(allResults.distinctBy { it.id }, key = { "song_${it.id}" }) { song ->
-                    SearchSongRow(song = song, onClick = {})
+                Spacer(Modifier.height(14.dp))
+                SegmenPustaka(aktif) { bukaTab(it) }
+            }
+            val padding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = bawah)
+            key(aktif) {
+                when (aktif) {
+                    TabPustaka.DI_HP -> IsiLaguDiHP(libraryState, localSongs, requiredPermission, onPermissionGranted,
+                        query.value, order.value, currentSongId, padding, onPlaySong, onOpenAddToPlaylist)
+                    TabPustaka.FAVORIT -> IsiFavorit(favorites, playerViewModel, query.value, order.value,
+                        currentSongId, padding, onPlaySong, onOpenAddToPlaylist)
+                    TabPustaka.RIWAYAT -> IsiRiwayat(history, query.value, order.value, currentSongId, padding,
+                        onPlaySong, onOpenAddToPlaylist)
+                    TabPustaka.DAFTAR_PUTAR -> IsiDaftarPutar(playlists, favorites.size, playlistViewModel, dialogs,
+                        query.value, playlistOrder, padding, onNavigateToPlaylist, { bukaTab(TabPustaka.FAVORIT) })
                 }
             }
         }
     }
-}
-
-@Composable
-private fun PlaylistSearchRow(
-    playlist: com.example.whisper.data.local.Playlist,
-    songCount: Int,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(SurfaceHigh),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = AppIcons.Library,
-                contentDescription = null,
-                tint = TextSecondary,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = playlist.name,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = TextPrimary
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "$songCount lagu",
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
-                    color = TextSecondary
-                )
-            )
-        }
-    }
-}
-
-@Composable
-private fun SearchSongRow(
-    song: Song,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(SurfaceHigh),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = AppIcons.MusicNote,
-                contentDescription = null,
-                tint = TextSecondary,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = song.title,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = TextPrimary
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = song.artist,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
-                    color = TextSecondary
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    DialogDaftarPutar(playlistViewModel, dialogs)
 }
