@@ -1,9 +1,11 @@
 package com.example.whisper.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -131,8 +133,10 @@ internal fun JudulBagianPustaka(judul: String, onLihat: () -> Unit) {
 }
 
 @Composable
-internal fun KartuRiwayatPustaka(song: Song, onClick: () -> Unit) {
-    Column(Modifier.width(130.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)) {
+internal fun KartuRiwayatPustaka(song: Song, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    val aksi = if (onLongClick == null) Modifier.clickable(onClick = onClick)
+    else Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    Column(Modifier.width(130.dp).clip(RoundedCornerShape(14.dp)).then(aksi)) {
         AlbumArt(song, Modifier.size(130.dp), RoundedCornerShape(14.dp), 130.dp, fallbackColor = GarisPustaka)
         Spacer(Modifier.height(8.dp))
         Text(song.title, color = TeksPustaka, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,

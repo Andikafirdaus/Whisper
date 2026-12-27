@@ -351,6 +351,14 @@ fun AppRoot(
                             isFromPlayerOptions = false
                             songForOptions = it
                         },
+                        onOpenSearch = {
+                            pendingMood = null
+                            navController.navigate(Screen.Cari.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
                         onSelectMood = { mood ->
                             pendingMood = mood
                             navController.navigate(Screen.Cari.route) {

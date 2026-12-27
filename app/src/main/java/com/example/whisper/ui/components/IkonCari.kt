@@ -19,6 +19,9 @@ internal object IkonCari {
     val Fokus by lazy { vector("Fokus", lingkaran(12f, 12f, 8f) + " " + lingkaran(12f, 12f, 3f)) }
     val Sedih by lazy { vector("Sedih", "M12 3.5c3.5 4.2 6 7.2 6 10.3a6 6 0 0 1-12 0c0-3.1 2.5-6.1 6-10.3z") }
     val Putar by lazy { vector("Putar", "M7 4.5v15l12-7.5z", isi = true) }
+    val Pengaturan by lazy {
+        vector("Pengaturan", "M10 3h4l.5 2.6 1.8 1L19 5.7l2 3.5-2 1.7v2.2l2 1.7-2 3.5-2.7-.9-1.8 1-.5 2.6h-4l-.5-2.6-1.8-1-2.7.9-2-3.5 2-1.7v-2.2L3 9.2l2-3.5 2.7.9 1.8-1z " + lingkaran(12f, 12f, 3f))
+    }
 
     private fun lingkaran(x: Float, y: Float, r: Float): String =
         "M${x - r} $y a$r $r 0 1 0 ${2 * r} 0 a$r $r 0 1 0 ${-2 * r} 0z"

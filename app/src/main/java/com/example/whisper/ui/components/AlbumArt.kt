@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -49,7 +50,8 @@ fun AlbumArt(
     shape: Shape = RoundedCornerShape(12.dp),
     sizeDp: Dp = 52.dp,
     customSizePx: Int? = null,
-    fallbackColor: androidx.compose.ui.graphics.Color = song.coverColor
+    fallbackColor: androidx.compose.ui.graphics.Color = song.coverColor,
+    imageOverlay: (@Composable BoxScope.() -> Unit)? = null
 ) {
     val density = LocalDensity.current
     val sizePx = remember(sizeDp, density, customSizePx) {
@@ -92,6 +94,7 @@ fun AlbumArt(
                     .clip(shape)
                     .graphicsLayer { this.alpha = alpha }
             )
+            if (isLoaded) imageOverlay?.invoke(this)
         } else {
             key(song.id, sizePx) {
                 // Cek cache memori terlebih dahulu agar gambar yang sudah ada langsung tampil tanpa berkedip
@@ -126,6 +129,7 @@ fun AlbumArt(
                             .clip(shape)
                             .graphicsLayer { this.alpha = alpha }
                     )
+                    imageOverlay?.invoke(this)
                 }
             }
         }
