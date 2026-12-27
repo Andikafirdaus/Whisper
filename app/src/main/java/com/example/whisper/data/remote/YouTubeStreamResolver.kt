@@ -14,7 +14,6 @@ import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.VideoStream
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -97,7 +96,7 @@ object YouTubeStreamResolver {
             val remainingMs = cached.expiresAtMs - now
             Log.d(
                 TAG,
-                "cache hit videoId=$videoId client=${cached.clientName} itag=${cached.itag} " +
+                "cache hit id=*** client=${cached.clientName} itag=${cached.itag} " +
                         "age=${ageMs / 1000}s remaining=${remainingMs / 1000}s"
             )
             return cached
@@ -107,7 +106,7 @@ object YouTubeStreamResolver {
         val ageMs = now - cached.resolvedAtMs
         Log.w(
             TAG,
-            "cache expired videoId=$videoId client=${cached.clientName} " +
+            "cache expired id=*** client=${cached.clientName} " +
                     "age=${ageMs / 1000}s, removing"
         )
         cache.remove(videoId)
@@ -126,7 +125,17 @@ object YouTubeStreamResolver {
         videoCache.remove("v:$videoId")
         if (key != videoId) videoCache.remove("v:$key")
         pasanganCache.keys.removeAll { it.startsWith("p:$videoId:") || it.startsWith("p:$key:") }
-        Log.d(TAG, "Cache di-invalidate untuk videoId=$videoId (key=$key, failedClient=$failedClient)")
+        Log.d(TAG, "Cache di-invalidate untuk id=*** client=$failedClient")
+    }
+
+    internal fun tolakAudio(stream: ResolvedStream) {
+        // Gunakan entri yang benar-benar dibuka, termasuk varian asli atau hasil pemetaan.
+        // Respons terlambat dari deck lain tidak boleh menghapus hasil resolve yang lebih baru.
+        cache.entries.forEach { (key, cached) ->
+            if (cached === stream) cache.computeIfPresent(key) { _, current ->
+                if (current === stream) null else current
+            }
+        }
     }
 
     /**
@@ -140,27 +149,17 @@ object YouTubeStreamResolver {
 
     /** Reset sesi lokal di thread latar; tidak ada berkas sesi milik resolver. */
     @Synchronized
-    fun segarkanSesi(): Pair<String?, String?> {
-        var hashLama: String? = null
-        var hashBaru: String? = null
+    fun segarkanSesi() {
         try {
-            val visitorLama = DownloaderImpl.cachedVisitorData
             DownloaderImpl.init().clearSession()
             clearCache()
             isInitialized = false
-            hashLama = hashVisitorData(visitorLama)
-            hashBaru = hashVisitorData(PoTokenWebView(getAppContext()).fetchVisitorData())
+            PoTokenWebView(getAppContext()).fetchVisitorData()
+            Log.i(TAG, "Sesi YouTube disegarkan")
         } catch (e: Exception) {
             Log.w(TAG, "Reset sesi YouTube gagal: ${e.javaClass.simpleName}")
         }
-        return hashLama to hashBaru
     }
-
-    private fun hashVisitorData(visitorData: String?): String? = visitorData
-        ?.takeIf { it.isNotBlank() }
-        ?.let { MessageDigest.getInstance("SHA-256").digest(it.toByteArray()) }
-        ?.take(3)
-        ?.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
     /**
      * Fungsi blocking untuk mencari alamat audio YouTube.
@@ -172,11 +171,11 @@ object YouTubeStreamResolver {
     fun resolve(videoId: String, pakaiAsli: Boolean = false): ResolvedStream {
         val key = if (pakaiAsli) videoId else idCache(videoId)
         getCachedByKey(key)?.let { cached ->
-            Log.d(TAG, "resolve cache hit videoId=$videoId key=$key client=${cached.clientName} itag=${cached.itag}")
+            Log.d(TAG, "resolve cache hit id=*** client=${cached.clientName} itag=${cached.itag}")
             return cached
         }
 
-        Log.d(TAG, "resolve mulai videoId=$videoId key=$key menggunakan NewPipeExtractor + PoToken")
+        Log.d(TAG, "resolve mulai id=*** menggunakan NewPipeExtractor + PoToken")
         ensureInitialized()
 
         val watchUrl = "https://www.youtube.com/watch?v=$key"
@@ -184,7 +183,7 @@ object YouTubeStreamResolver {
             StreamInfo.getInfo(ServiceList.YouTube, watchUrl)
         } catch (e: Exception) {
             val msg = e.message ?: e.javaClass.simpleName
-            Log.e(TAG, "StreamInfo.getInfo error untuk videoId=$videoId: ${e.javaClass.simpleName}")
+            Log.e(TAG, "StreamInfo.getInfo error untuk id=***: ${e.javaClass.simpleName}")
 
             // Fail-fast: Deteksi bot-check, LOGIN_REQUIRED, atau 403
             val isBotCheckOrAuth = msg.contains("LOGIN_REQUIRED", ignoreCase = true) ||
@@ -201,8 +200,8 @@ object YouTubeStreamResolver {
 
         val audioStreams = streamInfo.audioStreams
         if (audioStreams.isNullOrEmpty()) {
-            Log.e(TAG, "Tidak ada audio stream yang ditemukan untuk videoId=$videoId")
-            throw IllegalStateException("No audio stream available for videoId=$videoId")
+            Log.e(TAG, "Tidak ada audio stream yang ditemukan untuk id=***")
+            throw IllegalStateException("No audio stream available for videoid=***")
         }
 
         val chosenStream = audioStreams
@@ -211,7 +210,7 @@ object YouTubeStreamResolver {
             ?: audioStreams.first()
 
         val streamUrl = chosenStream.content.takeIf { it.isNotBlank() } ?: chosenStream.getUrl()
-        ?: throw IllegalStateException("Audio stream URL is null for videoId=$videoId")
+        ?: throw IllegalStateException("Audio stream URL is null for videoid=***")
 
         // Ekstrak waktu expire dari URL
         val expireParam = Uri.parse(streamUrl).getQueryParameter("expire")
@@ -239,7 +238,7 @@ object YouTubeStreamResolver {
         val validForSec = (expiresAtMs - System.currentTimeMillis()) / 1000
         Log.i(
             TAG,
-            "resolve sukses videoId=$videoId itag=${resolved.itag} client=${resolved.clientName} " +
+            "resolve sukses id=*** itag=${resolved.itag} client=${resolved.clientName} " +
                     "validFor=${validForSec}s"
         )
         return resolved
@@ -265,7 +264,7 @@ object YouTubeStreamResolver {
                 StreamInfo.getInfo(ServiceList.YouTube, watchUrl)
             } catch (e: Exception) {
                 val msg = e.message ?: e.javaClass.simpleName
-                Log.e(TAG, "StreamInfo.getInfo error untuk videoId=$videoId: $msg")
+                Log.e(TAG, "StreamInfo.getInfo gagal id=*** kelas=${e.javaClass.simpleName}")
 
                 val isBotCheckOrAuth = msg.contains("LOGIN_REQUIRED", ignoreCase = true) ||
                         msg.contains("bot", ignoreCase = true) ||
@@ -338,7 +337,7 @@ object YouTubeStreamResolver {
             StreamInfo.getInfo(ServiceList.YouTube, watchUrl)
         } catch (e: Exception) {
             val msg = e.message ?: e.javaClass.simpleName
-            Log.e(TAG, "StreamInfo.getInfo error untuk videoId=$videoId: $msg")
+            Log.e(TAG, "StreamInfo.getInfo gagal id=*** kelas=${e.javaClass.simpleName}")
             val isBotCheckOrAuth = msg.contains("LOGIN_REQUIRED", ignoreCase = true) ||
                     msg.contains("bot", ignoreCase = true) ||
                     msg.contains("Sign in", ignoreCase = true) ||
@@ -378,7 +377,7 @@ object YouTubeStreamResolver {
             mime = video.mime
         )
         pasanganCache[key] = pasangan
-        Log.i(TAG, "VIDEO pasangan id=$videoId tinggi=${video.tinggi} itagV=${video.itag} " +
+        Log.i(TAG, "VIDEO pasangan id=*** tinggi=${video.tinggi} itagV=${video.itag} " +
                 "mimeV=${video.mime} itagA=${audio.itag} fallback=tidak")
         return pasangan
     }
@@ -425,7 +424,7 @@ object YouTubeStreamResolver {
         val fallback = if (kandidat == null) "ya" else "tidak"
         Log.i(
             TAG,
-            "VIDEO resolve id=$videoId itag=${resolved.itag} tinggi=${kandidat?.tinggi ?: 0} " +
+            "VIDEO resolve id=*** itag=${resolved.itag} tinggi=${kandidat?.tinggi ?: 0} " +
                     "mime=${kandidat?.mime ?: "unknown"} fallback=$fallback"
         )
     }

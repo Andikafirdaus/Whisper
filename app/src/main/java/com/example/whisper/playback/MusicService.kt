@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.net.Uri
 import android.util.Log
+import android.widget.Toast
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -22,6 +23,8 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -68,12 +71,14 @@ class MusicService : MediaSessionService() {
         private const val SPEED_EXPERIMENT_VALUE: Float = 1.05f
         private const val BEAT_LOOP_ENABLED: Boolean = true
         private val videoGagalIds = ConcurrentHashMap.newKeySet<String>()
+        private val POLA_NAMA_HTTP = Regex("[A-Za-z0-9_.-]{1,64}")
+        private val POLA_TIPE_HTTP = Regex("[A-Za-z0-9!#$&^_.+-]{1,64}/[A-Za-z0-9!#$&^_.+-]{1,64}")
     }
 
     private var mediaSession: MediaSession? = null
-    private data class ResolusiAudio403(val videoId: String, val resolvedAtMs: Long)
+    private data class ResolusiAudio403(val videoId: String, val stream: ResolvedStream)
 
-    private val percobaan403UntukId = mutableMapOf<String, Int>()
+    private var nomorPercobaan403 = 1
     private var terakhirSegarkanSesiMs: Long? = null
     private var pemulihan403Job: Job? = null
     private var lastResolvedClient: String? = null
@@ -134,7 +139,7 @@ class MusicService : MediaSessionService() {
             val meta = item.mediaMetadata
             Log.d(
                 "MusikPlayer",
-                "META: sumber=$source id=${item.mediaId} " +
+                "META: sumber=$source id=*** " +
                     "title=${if (meta.title.isNullOrBlank()) "kosong" else "ada"} " +
                     "artist=${if (meta.artist.isNullOrBlank()) "kosong" else "ada"} " +
                     "artwork=${if (meta.artworkUri == null) "kosong" else "ada"}"
@@ -247,7 +252,7 @@ class MusicService : MediaSessionService() {
                             ?: uri.path?.trimStart('/')?.takeIf { it.isNotBlank() }
                             ?: ""
 
-                        Log.d("MusikPlayer", "resolver dipanggil videoId=$videoId")
+                        Log.d("MusikPlayer", "resolver dipanggil id=***")
 
                         val resolved = try {
                             val uriTeks = uri.toString()
@@ -276,7 +281,7 @@ class MusicService : MediaSessionService() {
                         val spec = dataSpec.withUri(Uri.parse(resolved.url))
                             .withAdditionalHeaders(mediaHeaders)
                         return if (PenandaYtm.adalahVideo(uri.toString())) spec else spec.buildUpon()
-                            .setCustomData(ResolusiAudio403(videoId, resolved.resolvedAtMs))
+                            .setCustomData(ResolusiAudio403(videoId, resolved))
                             .build()
                     }
                     // Lagu lokal atau skema lain dikembalikan apa adanya tanpa perubahan
@@ -297,7 +302,7 @@ class MusicService : MediaSessionService() {
                         pilihStream(YouTubeStreamResolver.resolvePasangan(videoId, tinggiMaks = tinggiVideoDipilih))
                     } catch (e: Exception) {
                         val shortMsg = e.message ?: e.javaClass.simpleName
-                        Log.e("MusikPlayer", "resolver gagal: $shortMsg")
+                        Log.e("MusikPlayer", "resolver gagal: ${e.javaClass.simpleName}")
                         if (e is IOException) throw e else throw IOException(shortMsg, e)
                     }
                     lastResolvedClient = resolved.clientName
@@ -311,6 +316,17 @@ class MusicService : MediaSessionService() {
             })
 
         val mediaSourceFactory = DefaultMediaSourceFactory(resolvingDataSourceFactory)
+            .setLoadErrorHandlingPolicy(object : DefaultLoadErrorHandlingPolicy() {
+                override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                    val http = loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException
+                    val audio = http?.dataSpec?.customData as? ResolusiAudio403
+                    if (http != null && audio != null && httpPerluPemulihan(http.responseCode)) {
+                        YouTubeStreamResolver.tolakAudio(audio.stream)
+                        return C.TIME_UNSET
+                    }
+                    return super.getRetryDelayMsFor(loadErrorInfo)
+                }
+            })
         sumberMediaUtama = SumberMediaYtm(
             mediaSourceFactory,
             dataSourceFactoryVideo = sumberPasangan(PasanganVideo::video),
@@ -455,6 +471,39 @@ class MusicService : MediaSessionService() {
         }
     }
 
+    private fun beriPesanGagal(pesan: String) {
+        Toast.makeText(this, pesan, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun logPenolakanAudio(
+        http: HttpDataSource.InvalidResponseCodeException,
+        stream: ResolvedStream?,
+        percobaan: Int,
+        aksi: AksiRetry403
+    ) {
+        val spec = http.dataSpec
+        val umurDetik = stream?.let { (System.currentTimeMillis() - it.resolvedAtMs).coerceAtLeast(0) / 1000 }
+        val namaParameter = spec.uri.encodedQuery.orEmpty().split('&')
+            .mapNotNull { bagian -> bagian.takeIf { '=' in it || it == "pot" }?.substringBefore('=') }
+            .filter(POLA_NAMA_HTTP::matches).distinct().sorted()
+        // Header eksplisit ditambah yang dibentuk DefaultHttpDataSource, bukan hasil tangkapan jaringan.
+        val namaRequest = (spec.httpRequestHeaders.keys + "Accept-Encoding" +
+            if (spec.position != 0L || spec.length != C.LENGTH_UNSET.toLong()) listOf("Range") else emptyList())
+            .filter(POLA_NAMA_HTTP::matches).distinct().sorted()
+        val namaRespons = http.headerFields.keys.filterNotNull().filter(POLA_NAMA_HTTP::matches).sorted()
+        fun header(nama: String) = http.headerFields.entries
+            .firstOrNull { it.key.equals(nama, ignoreCase = true) }?.value?.firstOrNull()?.trim()
+        val tipe = header("Content-Type")?.substringBefore(';')?.trim()?.takeIf(POLA_TIPE_HTTP::matches)
+        val panjang = header("Content-Length")?.toLongOrNull()?.takeIf { it >= 0 }
+        Log.w(
+            "MusikPlayer",
+            "HTTP audio id=*** client=${stream?.clientName ?: "-"} umurDetik=${umurDetik ?: "-"} " +
+                "pot=${"pot" in namaParameter} parameter=$namaParameter kodeHTTP=${http.responseCode} " +
+                "requestHeader=$namaRequest responsHeader=$namaRespons Content-Type=${tipe ?: "-"} " +
+                "Content-Length=${panjang ?: "-"} percobaan=$percobaan keputusan=$aksi"
+        )
+    }
+
     private fun muatUlangKualitasVideo() {
         val player = activePlayer ?: return
         val item = player.currentMediaItem ?: return
@@ -511,26 +560,13 @@ class MusicService : MediaSessionService() {
             }
         }
 
-        override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_READY) {
-                percobaan403UntukId.clear()
-                pemulihan403Job?.cancel()
-            }
-        }
-
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            Log.d("MusikPlayer", "transisi ke videoId=${mediaItem?.mediaId} alasan=$reason")
+            Log.d("MusikPlayer", "transisi id=*** alasan=$reason")
             activePlayer?.let { logQueueMetadata(it, "itemTransition") }
             val mediaId = mediaItem?.mediaId
             if (mediaId != null) retryCountForCurrentVideo = 0
-            val uri403 = mediaItem?.requestMetadata?.mediaUri ?: mediaItem?.localConfiguration?.uri
-            val id403 = if (uri403?.scheme == "ytm" && !PenandaYtm.adalahVideo(uri403.toString())) {
-                uri403.host?.takeIf { it.isNotBlank() } ?: uri403.path?.trimStart('/')
-            } else null
-            if (id403 !in percobaan403UntukId) {
-                percobaan403UntukId.clear()
-                pemulihan403Job?.cancel()
-            }
+            nomorPercobaan403 = 1
+            pemulihan403Job?.cancel()
 
             // SPIKE-A: batalkan spike HANYA untuk lagu yang sudah tidak relevan.
             // BUGFIX FIX12: pakai nextMediaItemIndex (bukan currentMediaItemIndex + 1)
@@ -602,7 +638,7 @@ class MusicService : MediaSessionService() {
                 }
                 Log.d(
                     "MusikPlayer",
-                    "AUTOMIX cb isPlaying=false dari=$caller id=${ref?.currentMediaItem?.mediaId} " +
+                    "AUTOMIX cb isPlaying=false dari=$caller id=*** " +
                         "state=${ref?.playbackState} pwr=${ref?.playWhenReady} " +
                         "blending=$isAutoMixBlending phase=$blendPhase $keputusan"
                 )
@@ -636,7 +672,7 @@ class MusicService : MediaSessionService() {
                 val keputusan = if (userRequest) "pause=pengguna" else "diabaikan=internal(reason=$reason)"
                 Log.d(
                     "MusikPlayer",
-                    "AUTOMIX cb pwr=false dari=$caller id=${ref?.currentMediaItem?.mediaId} " +
+                    "AUTOMIX cb pwr=false dari=$caller id=*** " +
                         "reason=$reason state=${ref?.playbackState} " +
                         "blending=$isAutoMixBlending phase=$blendPhase $keputusan"
                 )
@@ -663,7 +699,7 @@ class MusicService : MediaSessionService() {
             var isHttpExpireOrForbidden = false
             var jaringanMurni = false
             var httpCode = 0
-            var resolusiAudio403: ResolusiAudio403? = null
+            var penolakanHttp: HttpDataSource.InvalidResponseCodeException? = null
 
             while (cause != null) {
                 if (cause is UnknownHostException || cause is SocketTimeoutException || cause is TimeoutException) {
@@ -671,9 +707,9 @@ class MusicService : MediaSessionService() {
                 }
                 if (cause is HttpDataSource.InvalidResponseCodeException) {
                     httpCode = cause.responseCode
-                    if (httpCode == 403 || httpCode == 410) {
+                    if (httpPerluPemulihan(httpCode)) {
                         isHttpExpireOrForbidden = true
-                        resolusiAudio403 = cause.dataSpec.customData as? ResolusiAudio403
+                        penolakanHttp = cause
                         break
                     }
                 }
@@ -683,53 +719,38 @@ class MusicService : MediaSessionService() {
             val causeClassName = error.cause?.javaClass?.name ?: "null"
             val errorCodeName = error.errorCodeName
             val httpInfo = if (httpCode != 0) " kodeHTTP=$httpCode" else ""
-            Log.e("MusikPlayer", "onPlayerError: cause=$causeClassName errorCodeName=$errorCodeName$httpInfo")
+            val sekarang = SystemClock.elapsedRealtime()
+            val aksi = penolakanHttp?.takeIf {
+                currentItem != null && isYtm && videoId.isNotBlank() && !PenandaYtm.adalahVideo(uri.toString())
+            }?.let { putuskanRetry403(it.responseCode, nomorPercobaan403, terakhirSegarkanSesiMs, sekarang) }
 
-            if (currentItem != null && isYtm && isHttpExpireOrForbidden && videoId.isNotBlank() &&
-                !PenandaYtm.adalahVideo(uri.toString())
-            ) {
-                val percobaan = percobaan403UntukId[videoId] ?: 0
-                val sekarang = SystemClock.elapsedRealtime()
-                val umurUrl = resolusiAudio403?.takeIf { it.videoId == videoId }?.let {
-                    (System.currentTimeMillis() - it.resolvedAtMs).takeIf { umur -> umur >= 0 }
-                } ?: Long.MAX_VALUE
-                val index = player.currentMediaItemIndex
-                val posisi = player.currentPosition.coerceAtLeast(0L)
-                fun masihAktif() = activePlayer === player && player.currentMediaItemIndex == index &&
-                    player.currentMediaItem === currentItem && player.playerError === error
+            if (aksi != null) {
+                val audio = (penolakanHttp.dataSpec.customData as? ResolusiAudio403)?.takeIf { it.videoId == videoId }
+                // Policy sudah menghapus entri ini. Jika DataSpec tidak membawa penanda, jatuhkan cache per ID.
+                if (audio == null) YouTubeStreamResolver.invalidate(videoId)
+                logPenolakanAudio(penolakanHttp, audio?.stream, nomorPercobaan403, aksi)
+                if (aksi != AksiRetry403.MENYERAH) {
+                    val index = player.currentMediaItemIndex
+                    fun masihAktif() = activePlayer === player && player.currentMediaItemIndex == index &&
+                        player.currentMediaItem === currentItem && player.playerError === error
 
-                when (putuskanRetry403(percobaan, umurUrl, terakhirSegarkanSesiMs, sekarang)) {
-                    AksiRetry403.RETRY_BIASA -> {
-                        percobaan403UntukId[videoId] = percobaan + 1
-                        Log.w("MusikPlayer", "Stream YouTube kedaluwarsa/ditolak (HTTP $httpCode) untuk videoId=$videoId. Backoff 2 detik sebelum retry ke-1...")
-                        YouTubeStreamResolver.invalidate(videoId, failedClient = lastResolvedClient)
-                        pemulihan403Job = serviceScope.launch {
+                    // Jangan biarkan fade/deck menggeser antrean selama pemulihan.
+                    cancelAutoMixBlendClean("pemulihan HTTP audio")
+                    pemulihan403Job?.cancel()
+                    pemulihan403Job = serviceScope.launch {
+                        if (aksi == AksiRetry403.RETRY_BIASA) {
                             delay(2000)
-                            if (!masihAktif()) return@launch
-                            Log.d("MusikPlayer", "Melanjutkan retry untuk videoId=$videoId")
-                            player.prepare()
-                            player.seekTo(posisi)
-                            player.play()
+                        } else if (masihAktif()) {
+                            terakhirSegarkanSesiMs = sekarang
+                            withContext(Dispatchers.IO) { YouTubeStreamResolver.segarkanSesi() }
                         }
-                        return
+                        if (!masihAktif()) return@launch
+                        nomorPercobaan403++
+                        // prepare dari STATE_IDLE mempertahankan posisi tanpa memicu transisi SEEK.
+                        player.prepare()
                     }
-                    AksiRetry403.SEGARKAN_SESI -> if (index in 0 until player.mediaItemCount) {
-                        percobaan403UntukId[videoId] = percobaan + 1
-                        terakhirSegarkanSesiMs = sekarang
-                        pemulihan403Job = serviceScope.launch {
-                            val (hashLama, hashBaru) = withContext(Dispatchers.IO) {
-                                YouTubeStreamResolver.segarkanSesi().also {
-                                    YouTubeStreamResolver.invalidate(videoId)
-                                }
-                            }
-                            Log.w("MusikPlayer", "403 segarkan sesi id=$videoId umurUrl=$umurUrl visitorData=$hashLama->$hashBaru")
-                            if (masihAktif()) bangunUlangSumberAktif(player, currentItem, index, posisi)
-                        }
-                        return
-                    }
-                    AksiRetry403.MENYERAH -> Unit
+                    return
                 }
-                Log.w("MusikPlayer", "403 menyerah id=$videoId")
             }
 
             // Retry video 403/410 tetap memakai backoff lama.
@@ -737,14 +758,19 @@ class MusicService : MediaSessionService() {
                 PenandaYtm.adalahVideo(uri.toString()) && retryCountForCurrentVideo < 3
             ) {
                 retryCountForCurrentVideo++
-                Log.w("MusikPlayer", "Stream YouTube kedaluwarsa/ditolak (HTTP $httpCode) untuk videoId=$videoId. Backoff 2 detik sebelum retry ke-$retryCountForCurrentVideo...")
+                Log.w("MusikPlayer", "Stream YouTube kedaluwarsa/ditolak (HTTP $httpCode) id=***. Backoff 2 detik sebelum retry ke-$retryCountForCurrentVideo...")
 
                 YouTubeStreamResolver.invalidate(videoId, failedClient = lastResolvedClient)
                 val lastPosition = player.currentPosition.coerceAtLeast(0L)
+                val index = player.currentMediaItemIndex
 
-                CoroutineScope(Dispatchers.Main).launch {
+                serviceScope.launch {
                     delay(2000)
-                    Log.d("MusikPlayer", "Melanjutkan retry untuk videoId=$videoId")
+                    // Retry video yang lama tidak boleh melakukan seek pada lagu baru.
+                    if (activePlayer !== player || player.currentMediaItemIndex != index ||
+                        player.currentMediaItem !== currentItem || player.playerError !== error
+                    ) return@launch
+                    Log.d("MusikPlayer", "Melanjutkan retry id=***")
                     player.prepare()
                     player.seekTo(lastPosition)
                     player.play()
@@ -759,7 +785,7 @@ class MusicService : MediaSessionService() {
                 val index = player.currentMediaItemIndex
                 val posisi = player.currentPosition.coerceAtLeast(0L)
                 YouTubeStreamResolver.invalidate(videoId)
-                Log.w("MusikPlayer", "VIDEO gabung gagal id=$videoId kode=$errorCodeName -> audio")
+                Log.w("MusikPlayer", "VIDEO gabung gagal id=*** kode=$errorCodeName -> audio")
                 bangunUlangSumberAktif(player, currentItem, index, posisi)
                 return
             }
@@ -771,7 +797,19 @@ class MusicService : MediaSessionService() {
             cancelAutoMixBlendClean("error playback")
             player.volume = 1f
 
-            Log.e("MusikPlayer", "Pemutaran gagal untuk videoId=$videoId: cause=$causeClassName errorCodeName=$errorCodeName$httpInfo")
+            if (aksi == null) {
+                Log.e("MusikPlayer", "Pemutaran gagal id=*** cause=$causeClassName errorCodeName=$errorCodeName$httpInfo")
+            }
+            if (isYtm) {
+                pemulihan403Job?.cancel()
+                if (videoId.isNotBlank()) YouTubeStreamResolver.invalidate(videoId)
+                nomorPercobaan403 = 1
+                retryCountForCurrentVideo = 0
+                player.pause()
+                beriPesanGagal("Lagu ini tidak bisa diputar sekarang. Coba lagi nanti.")
+                return
+            }
+            beriPesanGagal("Lagu tidak dapat diputar")
             if (player.hasNextMediaItem()) {
                 player.seekToNextMediaItem()
                 player.play()

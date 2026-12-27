@@ -96,8 +96,8 @@ class PoTokenWebView(private val context: Context) {
                     webChromeClient = object : WebChromeClient() {
                         override fun onConsoleMessage(m: ConsoleMessage): Boolean {
                             if (m.message().contains("Uncaught", ignoreCase = true)) {
-                                Log.e(TAG, "BotGuard JS gagal di baris ${m.lineNumber()}")
-                                val ex = IOException("BotGuard JS error: ${m.message()}")
+                                val ex = IOException("BotGuard JS error")
+                                Log.e(TAG, "BotGuard JS gagal: ${ex.javaClass.simpleName} baris=${m.lineNumber()}")
                                 botguardDeferred.completeExceptionally(ex)
                                 streamingPotDeferred.completeExceptionally(ex)
                                 playerPotDeferred.completeExceptionally(ex)

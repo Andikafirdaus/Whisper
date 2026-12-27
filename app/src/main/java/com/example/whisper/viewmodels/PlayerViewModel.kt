@@ -12,7 +12,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
@@ -207,7 +206,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private val pendingActions = mutableListOf<(MediaController) -> Unit>()
     private var positionTrackerJob: Job? = null
-    private var lastFailedMediaIdToast: String? = null
 
     private fun pakaiIdAsli(item: MediaItem?): Boolean =
         PenandaYtm.pakaiAsli(item?.requestMetadata?.mediaUri?.toString())
@@ -325,28 +323,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
-        override fun onPlayerError(error: PlaybackException) {
-            val causeClassName = error.cause?.javaClass?.name ?: "null"
-            val errorCodeName = error.errorCodeName
-            Log.e("MusikPlayer", "Kesalahan pemutar Media3: cause=$causeClassName errorCodeName=$errorCodeName")
-            val controller = mediaController
-            val failedMediaId = controller?.currentMediaItem?.mediaId
-            if (failedMediaId != null && failedMediaId != lastFailedMediaIdToast) {
-                lastFailedMediaIdToast = failedMediaId
-                viewModelScope.launch(Dispatchers.Main) {
-                    Toast.makeText(
-                        getApplication(),
-                        "Lagu tidak dapat diputar",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-
-            if (controller != null && controller.hasNextMediaItem()) {
-                controller.seekToNextMediaItem()
-                controller.play()
-            }
-        }
     }
 
     init {
@@ -665,6 +641,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val sameUri = controller.currentMediaItem?.requestMetadata?.mediaUri == mediaItems[initialIndex].requestMetadata.mediaUri
             if (isSameSong && sameCount && sameIndex && sameUri) {
                 if (!controller.isPlaying) {
+                    if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
                     controller.play()
                 }
             } else {

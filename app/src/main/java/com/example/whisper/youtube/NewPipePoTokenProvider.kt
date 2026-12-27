@@ -15,11 +15,11 @@ class NewPipePoTokenProvider(private val context: Context) : PoTokenProvider {
     }
 
     override fun getAndroidClientPoToken(videoId: String): PoTokenResult? {
-        Log.d(TAG, "getAndroidClientPoToken dipanggil untuk videoId=$videoId")
+        Log.d(TAG, "getAndroidClientPoToken dipanggil id=***")
         return try {
             val res = PoTokenWebView(context).getPoTokenBlocking(videoId)
             if (!res.isValid) {
-                Log.w(TAG, "PoToken yang dihasilkan tidak valid untuk videoId=$videoId")
+                Log.w(TAG, "PoToken yang dihasilkan tidak valid id=***")
                 return null
             }
             PoTokenResult(
@@ -34,12 +34,12 @@ class NewPipePoTokenProvider(private val context: Context) : PoTokenProvider {
     }
 
     override fun getWebClientPoToken(videoId: String): PoTokenResult? {
-        Log.d(TAG, "getWebClientPoToken dipanggil untuk videoId=$videoId")
+        Log.d(TAG, "getWebClientPoToken dipanggil id=***")
         return getAndroidClientPoToken(videoId)
     }
 
     override fun getWebEmbedClientPoToken(videoId: String): PoTokenResult? {
-        Log.d(TAG, "getWebEmbedClientPoToken dipanggil untuk videoId=$videoId")
+        Log.d(TAG, "getWebEmbedClientPoToken dipanggil id=***")
         return getAndroidClientPoToken(videoId)
     }
 
