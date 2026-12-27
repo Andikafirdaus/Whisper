@@ -24,6 +24,13 @@ internal class UndanganViewModel(private val aplikasi: Application) : AndroidVie
     val masuk = repository.masuk.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), BacaanUndangan()
     )
+    val statusAkun = akun.status
+    // Tetap di memori Activity agar snapshot yang diputar ulang tidak memunculkan banner lagi.
+    private val sudahDibacaBanner = mutableSetOf<KunciUndangan>()
+
+    fun catatUndanganUntukBanner(daftar: List<UndanganMasuk>): List<UndanganMasuk> =
+        daftar.filter { sudahDibacaBanner.add(it.kunci()) }
+
     val sudahDiajak = repository.sudahDiajak
     private val _sibuk = MutableStateFlow(false)
     val sibuk = _sibuk.asStateFlow()

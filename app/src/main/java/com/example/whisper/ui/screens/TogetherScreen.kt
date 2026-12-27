@@ -37,19 +37,20 @@ import kotlinx.coroutines.launch
 internal fun TogetherScreen(
     laguRuang: Song? = null,
     temanViewModel: TemanViewModel = viewModel(),
-    undanganViewModel: UndanganViewModel = viewModel()
+    undanganViewModel: UndanganViewModel,
+    undangan: BacaanUndangan,
+    onGabungUndangan: (UndanganMasuk) -> Unit,
+    onTolakUndangan: (UndanganMasuk) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repoAkun = remember(context) { AkunRepository.getInstance(context) }
     val uiState by ListenTogetherManager.uiState.collectAsStateWithLifecycle()
     val temanState by temanViewModel.uiState.collectAsStateWithLifecycle()
-    val undangan by undanganViewModel.masuk.collectAsStateWithLifecycle()
     val sudahDiajak by undanganViewModel.sudahDiajak.collectAsStateWithLifecycle()
     val sedangDiajak by undanganViewModel.sedangDiajak.collectAsStateWithLifecycle()
     val sibuk by undanganViewModel.sibuk.collectAsStateWithLifecycle()
     val pesan by undanganViewModel.pesan.collectAsStateWithLifecycle()
-    var konfirmasi by remember(temanState.statusAkun) { mutableStateOf<Pair<UndanganMasuk, String>?>(null) }
 
     val diRuang = uiState.status == TogetherStatus.Terhubung
     val sudahMasuk = temanState.statusAkun is StatusAkun.Masuk
@@ -107,12 +108,8 @@ internal fun TogetherScreen(
             for (ajakan in undangan.daftar) {
                 item(key = "undangan_${ajakan.uidPengirim}") {
                     KartuUndanganBersama(ajakan, tindakanAktif,
-                        onGabung = {
-                            val kodeKini = ListenTogetherManager.uiState.value.kodeAktif()
-                            if (kodeKini != null && kodeKini != ajakan.kodeRuang) konfirmasi = ajakan to kodeKini
-                            else undanganViewModel.gabung(ajakan)
-                        },
-                        onTolak = { undanganViewModel.tolak(ajakan) }
+                        onGabung = { onGabungUndangan(ajakan) },
+                        onTolak = { onTolakUndangan(ajakan) }
                     )
                     Spacer(Modifier.height(12.dp))
                 }
@@ -123,15 +120,6 @@ internal fun TogetherScreen(
             sudahDiajak, sedangDiajak, !tindakanAktif) { uid ->
             undanganViewModel.ajak(uid, temanState.statusTeman[uid]?.online == true)
         }
-    }
-    konfirmasi?.let { (ajakan, kodeKini) ->
-        DialogPengaturan(
-            judul = "Keluar dari ruang sekarang?",
-            onDismiss = { konfirmasi = null },
-            labelBatal = "Batal",
-            labelUtama = "Keluar & Gabung",
-            onConfirm = { konfirmasi = null; undanganViewModel.gabung(ajakan, kodeKini) }
-        ) { Text("Kamu akan pindah ke ruang ${ajakan.nama}.") }
     }
 }
 

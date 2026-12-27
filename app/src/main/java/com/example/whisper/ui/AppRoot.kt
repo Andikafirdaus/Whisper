@@ -33,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -126,6 +127,17 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import com.example.whisper.akun.StatusAkun
+import com.example.whisper.together.ListenTogetherManager
+import com.example.whisper.together.TogetherStatus
+import com.example.whisper.together.UndanganMasuk
+import com.example.whisper.together.UndanganViewModel
+import com.example.whisper.together.adaUndanganBelumDijawab
+import com.example.whisper.together.kodeAktif
+import com.example.whisper.together.kunci
+import com.example.whisper.together.perluTampilkanBanner
+import com.example.whisper.together.undanganBaru
+import com.example.whisper.ui.components.BannerUndangan
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -162,6 +174,41 @@ fun AppRoot(
 
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val lyricsState by playerViewModel.lyricsState.collectAsStateWithLifecycle()
+    val undanganViewModel: UndanganViewModel = viewModel()
+    val statusAkun by undanganViewModel.statusAkun.collectAsStateWithLifecycle()
+    val undangan by undanganViewModel.masuk.collectAsStateWithLifecycle()
+    val sibukUndangan by undanganViewModel.sibuk.collectAsStateWithLifecycle()
+    val statusRuang by ListenTogetherManager.uiState.collectAsStateWithLifecycle()
+    val sudahLogin = statusAkun is StatusAkun.Masuk
+    val daftarUndangan = if (sudahLogin) undangan.daftar else emptyList()
+    val diBersama = currentRoute == Screen.Together.route
+    val diRuang = statusRuang.status == TogetherStatus.Terhubung
+    val bolehTampil = !diBersama && !diRuang && sudahLogin
+
+    var daftarSebelumnya by remember { mutableStateOf(emptyList<UndanganMasuk>()) }
+    var banner by remember { mutableStateOf<UndanganMasuk?>(null) }
+    var bannerTerbuka by remember { mutableStateOf(false) }
+    var konfirmasiUndangan by remember(statusAkun) { mutableStateOf<Pair<UndanganMasuk, String>?>(null) }
+    val bannerAktif = banner?.let { aktif -> daftarUndangan.any { undanganMasuk -> undanganMasuk.kunci() == aktif.kunci() } } == true
+
+    LaunchedEffect(daftarUndangan, bolehTampil, bannerAktif) {
+        if (!bolehTampil || !bannerAktif) bannerTerbuka = false
+        val baru = undanganBaru(daftarSebelumnya, daftarUndangan)
+        daftarSebelumnya = daftarUndangan
+        val belumDitampilkan = undanganViewModel.catatUndanganUntukBanner(baru)
+        val terbaru = baru.firstOrNull()
+        if (!bannerTerbuka && perluTampilkanBanner(undanganBaru = terbaru != null, sedangDiBersama = diBersama, sedangDiRuang = diRuang, sudahLogin = sudahLogin, sudahDitampilkan = terbaru != null && terbaru !in belumDitampilkan)) {
+            banner = terbaru
+            bannerTerbuka = true
+        }
+    }
+
+    val gabungUndangan: (UndanganMasuk) -> Unit = { ajakan ->
+        val kodeKini = ListenTogetherManager.uiState.value.kodeAktif()
+        if (kodeKini != null && kodeKini != ajakan.kodeRuang) konfirmasiUndangan = ajakan to kodeKini
+        else undanganViewModel.gabung(ajakan)
+    }
+
     val sleepTimerState by playerViewModel.sleepTimerState.collectAsStateWithLifecycle()
     val isAutoRadioEnabled by playerViewModel.isAutoRadioEnabled.collectAsStateWithLifecycle()
     val crossfadeSeconds by playerViewModel.crossfadeSeconds.collectAsStateWithLifecycle()
@@ -388,7 +435,13 @@ fun AppRoot(
                 }
 
                 composable(Screen.Together.route) {
-                    TogetherScreen(laguRuang = playerState.currentSong)
+                    TogetherScreen(
+                        laguRuang = playerState.currentSong,
+                        undanganViewModel = undanganViewModel,
+                        undangan = undangan,
+                        onGabungUndangan = gabungUndangan,
+                        onTolakUndangan = undanganViewModel::tolak
+                    )
                 }
 
                 composable(Screen.Cari.route) {
@@ -965,6 +1018,39 @@ fun AppRoot(
                         Text("Tutup", color = OnAccent)
                     }
                 }
+            )
+        }
+
+        banner?.let { undanganAktif ->
+            BannerUndangan(
+                undangan = undanganAktif,
+                terlihat = bannerTerbuka && bolehTampil && bannerAktif,
+                animasi = shouldAnimate,
+                aksiAktif = !sibukUndangan && statusRuang.status != TogetherStatus.Menghubungkan,
+                onHabis = { bannerTerbuka = false },
+                onGabung = {
+                    bannerTerbuka = false
+                    gabungUndangan(undanganAktif)
+                },
+                onTolak = {
+                    bannerTerbuka = false
+                    undanganViewModel.tolak(undanganAktif)
+                },
+                modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter)
+            )
+        }
+        konfirmasiUndangan?.let { (undanganAktif, kodeKini) ->
+            AlertDialog(
+                onDismissRequest = { konfirmasiUndangan = null },
+                title = { Text("Keluar dari ruang sekarang?") },
+                text = { Text("Kamu akan pindah ke ruang bersama teman lain.") },
+                confirmButton = {
+                    Button(onClick = {
+                        konfirmasiUndangan = null
+                        undanganViewModel.gabung(undanganAktif, kodeKini)
+                    }) { Text("Keluar & Gabung") }
+                },
+                dismissButton = { TextButton(onClick = { konfirmasiUndangan = null }) { Text("Batal") } }
             )
         }
     }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -100,7 +101,8 @@ internal fun DokWhisper(
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
     onNavigate: (Screen) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    adaUndangan: Boolean = false
 ) {
     val menciut = tampilkanNavigasi && keadaan == KeadaanDok.MENCIUT
     val bentuk = RoundedCornerShape(28.dp)
@@ -153,7 +155,7 @@ internal fun DokWhisper(
                 if (tampilkanNavigasi) {
                     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp)) {
                         TabDok.forEach { (tab, icon) ->
-                            TabNavigasiDok(tab, icon, currentRoute, onNavigate, Modifier.weight(1f))
+                            TabNavigasiDok(tab, icon, currentRoute, onNavigate, Modifier.weight(1f), adaUndangan)
                         }
                     }
                 } else if (song != null) {
@@ -170,10 +172,12 @@ private fun TabNavigasiDok(
     icon: ImageVector,
     currentRoute: String,
     onNavigate: (Screen) -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    adaUndangan: Boolean = false
 ) {
     val aktif = tab.route == currentRoute
-    val label = if (tab == Screen.Together) "Bareng" else tab.title
+    val tampilkanTitik = tab == Screen.Together && adaUndangan
+    val label = if (tampilkanTitik) "Bersama, ada undangan" else if (tab == Screen.Together) "Bareng" else tab.title
     Box(
         modifier.height(50.dp)
             .clickable(role = Role.Tab) { onNavigate(tab) }
@@ -181,7 +185,13 @@ private fun TabNavigasiDok(
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, label, Modifier.size(22.dp), tint = if (aktif) TeksDok else TeksRedupDok)
+            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                Icon(icon, label, Modifier.size(22.dp), tint = if (aktif) TeksDok else TeksRedupDok)
+                if (tampilkanTitik) {
+                    Box(Modifier.align(Alignment.TopCenter).offset(x = 6.dp, y = (-3).dp).size(10.dp)
+                        .background(Color(0xFFF5F5F7), CircleShape).border(2.dp, LatarDok, CircleShape))
+                }
+            }
             Spacer(Modifier.height(4.dp))
             Box(Modifier.size(4.dp).background(if (aktif) TeksDok else Color.Transparent, CircleShape))
         }
