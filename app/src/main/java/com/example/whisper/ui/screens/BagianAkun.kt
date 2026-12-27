@@ -208,7 +208,7 @@ private fun TombolKeluar(onKeluar: () -> Unit) {
     }
 }
 
-private tailrec fun Context.cariActivity(): Activity? = when (this) {
+internal tailrec fun Context.cariActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.cariActivity()
     else -> null

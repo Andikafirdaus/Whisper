@@ -388,7 +388,7 @@ fun AppRoot(
                 }
 
                 composable(Screen.Together.route) {
-                    TogetherScreen(onOpenSettings = openSettings)
+                    TogetherScreen(laguRuang = playerState.currentSong)
                 }
 
                 composable(Screen.Cari.route) {
