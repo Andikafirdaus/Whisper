@@ -7,10 +7,13 @@ import com.example.whisper.data.model.AlbumSearchResult
 import com.example.whisper.data.model.ArtistSearchResult
 import com.example.whisper.data.model.SearchAllResult
 import com.example.whisper.data.model.Song
+import com.example.whisper.data.model.TopResultType
 import com.example.whisper.data.remote.YouTubeMusicApi
 import com.example.whisper.data.repository.SearchHistoryRepository
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,6 +49,15 @@ sealed interface OnlineSearchUiState {
  * ViewModel untuk menangani pencarian lagu, artis, dan album online serta riwayat dan saran pencarian.
  */
 class OnlineSearchViewModel(application: Application) : AndroidViewModel(application) {
+
+    internal data class SaranEntitas(
+        val artis: ArtistSearchResult? = null,
+        val lagu: List<Song> = emptyList(),
+        val album: AlbumSearchResult? = null
+    )
+
+    private val _saranEntitas = MutableStateFlow(SaranEntitas())
+    internal val saranEntitas = _saranEntitas.asStateFlow()
 
     private val historyRepo = SearchHistoryRepository.getInstance(application)
     val searchHistory: StateFlow<List<String>> = historyRepo.history
@@ -88,25 +100,35 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
      */
     fun onTypingChanged(query: String) {
         suggestionJob?.cancel()
-        _suggestions.value = emptyList()
         val trimmed = query.trim()
         _isSuggestionsLoading.value = trimmed.isNotEmpty()
-        if (trimmed.isEmpty()) return
+        if (trimmed.isEmpty()) {
+            _suggestions.value = emptyList()
+            _saranEntitas.value = SaranEntitas()
+            return
+        }
+        if (trimmed.length < 2) _saranEntitas.value = SaranEntitas()
 
         suggestionJob = viewModelScope.launch {
             delay(300)
-            val result = YouTubeMusicApi.getSearchSuggestions(trimmed)
-            result.fold(
-                onSuccess = { list ->
-                    _suggestions.value = list
-                    _isSuggestionsLoading.value = false
-                },
-                onFailure = {
-                    // Jika saran gagal diambil, kosongkan saran dan jangan crash
-                    _suggestions.value = emptyList()
-                    _isSuggestionsLoading.value = false
+            coroutineScope {
+                launch {
+                    val result = YouTubeMusicApi.getSearchSuggestions(trimmed)
+                    ensureActive()
+                    result.getOrNull()?.let { _suggestions.value = it }
                 }
-            )
+                if (trimmed.length >= 2) launch {
+                    val hasil = YouTubeMusicApi.searchAll(trimmed).getOrNull()
+                    ensureActive()
+                    val artisTeratas = hasil?.topResult?.takeIf { it.type == TopResultType.ARTIS }?.artist
+                    _saranEntitas.value = SaranEntitas(
+                        artisTeratas ?: hasil?.artists?.firstOrNull(),
+                        hasil?.songs.orEmpty().take(2),
+                        hasil?.albums?.firstOrNull()
+                    )
+                }
+            }
+            _isSuggestionsLoading.value = false
         }
     }
 
@@ -127,6 +149,7 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
 
         suggestionJob?.cancel()
         _suggestions.value = emptyList()
+        _saranEntitas.value = SaranEntitas()
         _isSuggestionsLoading.value = false
 
         currentQuery = trimmed
@@ -162,6 +185,7 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
         suggestionJob?.cancel()
         _uiState.value = OnlineSearchUiState.Kosong
         _suggestions.value = emptyList()
+        _saranEntitas.value = SaranEntitas()
         _isSuggestionsLoading.value = false
     }
 

@@ -14,7 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.example.whisper.data.model.AlbumSearchResult
 import com.example.whisper.data.model.Song
@@ -22,23 +24,64 @@ import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.components.ThumbnailArt
 
 @Composable
-internal fun HeaderVideoCari(onLihatSemua: () -> Unit) {
+internal fun HeaderHasilCari(judul: String, onLihatSemua: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 16.dp),
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        JudulCari("Video", Modifier.weight(1f))
-        TextButton(onClick = onLihatSemua) { Text("Lihat semua", color = RedupCari, fontSize = 13.sp) }
+        JudulCari(judul, Modifier.weight(1f))
+        TextButton(onClick = onLihatSemua) {
+            Text("Lihat semua", color = RedupCari, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+private fun durasiCari(ms: Long): String? {
+    if (ms <= 0) return null
+    val detik = ms / 1000
+    return "${detik / 60}:${(detik % 60).toString().padStart(2, '0')}"
+}
+
+@Composable
+internal fun BarisLaguCari(
+    lagu: Song, onPutar: () -> Unit, onMenu: () -> Unit,
+    peringkat: Int? = null, sedangDiputar: Boolean = false
+) {
+    Row(Modifier.fillMaxWidth().height(64.dp).clickable(onClick = onPutar).padding(start = 24.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (peringkat != null) Text(peringkat.toString(), Modifier.width(22.dp), color = RedupCari,
+            textAlign = TextAlign.Center, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))) {
+            ThumbnailArt(lagu.thumbnailUrl, lagu.title, Modifier.matchParentSize(), RoundedCornerShape(10.dp), GarisCari)
+            if (sedangDiputar) {
+                Box(Modifier.matchParentSize().background(LatarCari.copy(alpha = .55f)), contentAlignment = Alignment.Center) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+                        for (tinggi in listOf(14, 22, 10)) {
+                            Box(Modifier.size(3.dp, tinggi.dp).background(TeksCari, RoundedCornerShape(2.dp)))
+                        }
+                    }
+                }
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(lagu.title, color = TeksCari, fontSize = 15.sp, lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val artis = lagu.artist.takeUnless { it.isBlank() || it == "Artis tidak diketahui" }
+            val detail = listOfNotNull(artis, durasiCari(lagu.durationMs).takeIf { peringkat == null }).joinToString(" · ")
+            if (detail.isNotEmpty()) Text(detail, color = RedupCari, fontSize = 13.sp, lineHeight = 18.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onMenu) { Icon(AppIcons.MoreVert, "Opsi lagu", tint = TeksCari) }
     }
 }
 
 @Composable
 internal fun KartuVideoCari(video: Song, onPutar: () -> Unit, onMenu: () -> Unit) {
-    Column(Modifier.width(188.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(14.dp)).clickable(onClick = onPutar)) {
+    Column(Modifier.width(216.dp)) {
+        Box(Modifier.fillMaxWidth().height(122.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onPutar)) {
             ThumbnailArt(video.thumbnailUrl, video.title, Modifier.matchParentSize(), fallbackColor = KartuCari)
             if (video.sedangLive) {
-                LencanaVideoCari("LIVE", Modifier.align(Alignment.TopStart).padding(8.dp))
+                LencanaVideoCari("LIVE", Modifier.align(Alignment.TopStart).padding(8.dp), live = true)
             }
             if (video.durationMs > 0) {
                 val detik = video.durationMs / 1000
@@ -52,7 +95,10 @@ internal fun KartuVideoCari(video: Song, onPutar: () -> Unit, onMenu: () -> Unit
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable(onClick = onPutar)) {
                 JudulKartuHasil(video.title)
-                Text(video.artist, color = RedupCari, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (video.artist.isNotBlank() && video.artist != "Artis tidak diketahui") {
+                    Text(video.artist, color = RedupCari, fontSize = 12.sp, lineHeight = 16.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             IconButton(onClick = onMenu) { Icon(AppIcons.MoreVert, "Opsi video", tint = TeksCari) }
         }
@@ -60,28 +106,30 @@ internal fun KartuVideoCari(video: Song, onPutar: () -> Unit, onMenu: () -> Unit
 }
 
 @Composable
-private fun LencanaVideoCari(teks: String, modifier: Modifier) {
+private fun LencanaVideoCari(teks: String, modifier: Modifier, live: Boolean = false) {
     Text(
-        teks, modifier.background(LatarCari.copy(alpha = .92f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 5.dp, vertical = 2.dp),
-        color = TeksCari, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+        teks, modifier.background(if (live) TeksCari else LatarCari.copy(alpha = .7f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        color = if (live) LatarCari else TeksCari, fontSize = if (live) 10.sp else 11.sp,
+        fontWeight = if (live) FontWeight.Bold else FontWeight.SemiBold,
+        letterSpacing = if (live) .1.em else 0.em
     )
 }
 
 @Composable
 internal fun KartuAlbumCari(album: AlbumSearchResult, onClick: () -> Unit) {
     Column(
-        Modifier.width(140.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+        Modifier.width(130.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        ThumbnailArt(album.thumbnailUrl, album.title, Modifier.size(140.dp), RoundedCornerShape(14.dp), KartuCari)
+        ThumbnailArt(album.thumbnailUrl, album.title, Modifier.size(130.dp), RoundedCornerShape(14.dp), KartuCari)
         JudulKartuHasil(album.title)
         val detail = album.year?.takeIf { it.isNotBlank() }?.let { "Album · $it" } ?: "Album"
-        Text(detail, color = RedupCari, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(detail, color = RedupCari, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 private fun JudulKartuHasil(teks: String) {
-    Text(teks, color = TeksCari, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(teks, color = TeksCari, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

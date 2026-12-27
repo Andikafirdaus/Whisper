@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -29,22 +30,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.whisper.data.local.GenreCoverCache
 import com.example.whisper.data.model.AlbumSearchResult
 import com.example.whisper.data.model.ArtistSearchResult
 import com.example.whisper.data.model.MoodData
 import com.example.whisper.data.model.Song
-import com.example.whisper.data.model.TopResult
-import com.example.whisper.data.model.TopResultType
+import com.example.whisper.data.remote.JelajahMusik
 import com.example.whisper.data.remote.ArtistArtworkApi
 import com.example.whisper.data.remote.YouTubeMusicApi
-import com.example.whisper.ui.components.AppIcons
-import com.example.whisper.ui.components.IkonCari
 import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.ui.components.ThumbnailArt
 import com.example.whisper.ui.theme.*
 import com.example.whisper.viewmodels.OnlineSearchCategory
 import com.example.whisper.viewmodels.OnlineSearchUiState
 import com.example.whisper.viewmodels.OnlineSearchViewModel
+
+private val urutanKategoriCari = listOf(
+    OnlineSearchCategory.SEMUA, OnlineSearchCategory.LAGU, OnlineSearchCategory.VIDEO,
+    OnlineSearchCategory.ALBUM, OnlineSearchCategory.ARTIS
+)
 
 @Composable
 fun SearchScreen(
@@ -56,7 +60,8 @@ fun SearchScreen(
     onOpenAddToPlaylist: (Song) -> Unit = {},
     onMoodSelected: (String) -> Unit = {},
     onlineSearchViewModel: OnlineSearchViewModel = viewModel(),
-    rekomendasi: List<Song> = emptyList()
+    rekomendasi: List<Song> = emptyList(),
+    laguDiputar: Song? = null
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -73,8 +78,24 @@ fun SearchScreen(
     val searchHistory by onlineSearchViewModel.searchHistory.collectAsStateWithLifecycle()
     val suggestions by onlineSearchViewModel.suggestions.collectAsStateWithLifecycle()
     val isSuggestionsLoading by onlineSearchViewModel.isSuggestionsLoading.collectAsStateWithLifecycle()
+    val entitas by onlineSearchViewModel.saranEntitas.collectAsStateWithLifecycle()
+    val barisSaran = remember(searchQuery, suggestions, entitas) {
+        susunSaranCampuran(searchQuery, suggestions, entitas.artis, entitas.lagu, entitas.album)
+    }
     val onlineState by onlineSearchViewModel.uiState.collectAsStateWithLifecycle()
     val selectedCategory by onlineSearchViewModel.selectedCategory.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val sampulGenre by produceState(emptyMap(), tampilan, context) {
+        if (tampilan == TampilanCari.Jelajah) {
+            GenreCoverCache.muat(context, genreCari).collect { value = it }
+        }
+    }
+    val tangga by produceState(emptyList(), tampilan, showMoodBrowse) {
+        if (tampilan == TampilanCari.Jelajah && !showMoodBrowse) value = JelajahMusik.tanggaLagu()
+    }
+    val rilis by produceState(emptyList(), tampilan, showMoodBrowse) {
+        if (tampilan == TampilanCari.Jelajah && !showMoodBrowse) value = JelajahMusik.rilisBaru()
+    }
     val rekomendasiSiapPutar = remember(rekomendasi) {
         rekomendasi.filter { !it.videoId.isNullOrBlank() || !it.contentUri.isNullOrBlank() }
     }
@@ -126,6 +147,12 @@ fun SearchScreen(
     }
     LaunchedEffect(tampilan, selectedCategory) {
         listState.scrollToItem(0)
+    }
+
+    LaunchedEffect(listState.isScrollInProgress, tampilan) {
+        if (listState.isScrollInProgress && (tampilan == TampilanCari.Fokus || tampilan == TampilanCari.Saran)) {
+            keyboard?.hide()
+        }
     }
 
     // Dialog konfirmasi hapus semua riwayat
@@ -196,8 +223,10 @@ fun SearchScreen(
             when (tampilan) {
                 TampilanCari.Jelajah -> {
                     item("kolom_cari") { TombolKolomCari { aktif = true } }
-                    bagianJelajah(rekomendasiSiapPutar, searchHistory, ::cari, onPlaySong)
+                    bagianJelajah(rekomendasiSiapPutar, searchHistory, sampulGenre, ::cari, onPlaySong)
                     artisUntukmu(artis, onNavigateToArtist)
+                    tanggaLaguCari(tangga, onPlaySong, onOpenAddToPlaylist)
+                    rilisBaruCari(rilis, onNavigateToAlbum)
                     item("jelajah_playlist_suasana") {
                         TextButton(onClick = { showMoodBrowse = true }, modifier = Modifier.padding(start = 16.dp, top = 12.dp)) {
                             Text("Jelajah playlist suasana", color = RedupCari)
@@ -224,28 +253,27 @@ fun SearchScreen(
                     item("cari_cepat") { CariCepat(::cari) }
                 }
                 TampilanCari.Saran -> {
-                    items(suggestions.distinct(), key = { "saran_$it" }) { saran ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 24.dp).heightIn(min = 48.dp)
-                                .clickable { cari(saran) },
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(IkonCari.Cari, null, Modifier.size(18.dp), tint = RedupCari)
-                            Text(saran, Modifier.weight(1f), color = TeksCari, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            IconButton(onClick = { ketik(saran) }) {
-                                Icon(AppIcons.NorthWest, "Masukkan saran ke kolom pencarian", Modifier.size(18.dp), tint = RedupCari)
+                    if (barisSaran.isNotEmpty()) item("jarak_saran") { Spacer(Modifier.height(12.dp)) }
+                    items(barisSaran) { baris ->
+                        ItemSaranCari(baris, searchQuery, onKetuk = {
+                            focusManager.clearFocus()
+                            keyboard?.hide()
+                            when (baris) {
+                                is BarisSaran.Teks -> cari(baris.nama)
+                                is BarisSaran.Artis -> onNavigateToArtist(baris.artis.browseId)
+                                is BarisSaran.Lagu -> onPlaySong(baris.lagu, emptyList())
+                                is BarisSaran.Album -> onNavigateToAlbum(baris.album.browseId)
                             }
-                        }
+                        }, onIsi = { ketik(baris.nama) })
                     }
-                    if (!isSuggestionsLoading && suggestions.isEmpty() && searchHistory.isNotEmpty()) {
+                    if (!isSuggestionsLoading && barisSaran.isEmpty() && searchHistory.isNotEmpty()) {
                         val cocok = searchHistory.filter { it.contains(searchQuery.trim(), ignoreCase = true) }
                         item("judul_riwayat_saran") { JudulCari("Terakhir dicari") }
                         items(cocok.ifEmpty { searchHistory }, key = { "riwayat_saran_$it" }) { kueri ->
                             BarisRiwayatCari(kueri, { cari(kueri) }, { onlineSearchViewModel.deleteHistory(kueri) })
                         }
                     }
-                    if (isSuggestionsLoading) {
+                    if (isSuggestionsLoading && barisSaran.isEmpty()) {
                         item("memuat_saran") {
                             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(Modifier.size(24.dp), color = RedupCari, strokeWidth = 2.dp)
@@ -256,10 +284,10 @@ fun SearchScreen(
                 TampilanCari.Hasil -> {
                     item("kategori_hasil") {
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 14.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(OnlineSearchCategory.entries) { kategori ->
+                            items(urutanKategoriCari) { kategori ->
                                 SearchCategoryChip(kategori.label, kategori == selectedCategory) {
                                     onlineSearchViewModel.setCategory(kategori)
                                 }
@@ -362,147 +390,44 @@ fun SearchScreen(
 
                             hasil.topResult?.let { top ->
                                 item(key = "semua_top_result_${top.type}_${top.id}") {
-                                    TopResultCard(
-                                        topResult = top,
-                                        onPlaySong = onPlaySong,
-                                        onNavigateToArtist = onNavigateToArtist,
-                                        onNavigateToAlbum = onNavigateToAlbum,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                    )
-                                }
-
-                                if (top.type == TopResultType.ARTIS && top.popularSongs.isNotEmpty()) {
-                                    item(key = "semua_header_lagu_populer") {
-                                        Text(
-                                            text = "Lagu populer",
-                                            style = MaterialTheme.typography.titleMedium.copy(
-                                                fontSize = 18.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = TextPrimary
-                                            ),
-                                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)
-                                        )
-                                    }
-
-                                    val popularList = top.popularSongs.take(4)
-                                    items(popularList, key = { "populer_${it.id}" }) { popSong ->
-                                        TrackRowItem(
-                                            song = popSong,
-                                            // Lagu populer: lagu diketuk dulu, lalu radio lagu serupa (SINGLE_ONLINE).
-                                            onClick = { onPlaySong(popSong, emptyList()) },
-                                            onMoreClick = { onOpenAddToPlaylist(popSong) },
-                                            modifier = Modifier.padding(horizontal = 16.dp)
-                                        )
-                                    }
+                                    KartuTeratasCari(top, onPlaySong, onNavigateToArtist, onNavigateToAlbum)
                                 }
                             }
-
                             if (hasil.songs.isNotEmpty()) {
-                                item(key = "semua_header_lagu") {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Lagu",
-                                            style = MaterialTheme.typography.titleMedium.copy(
-                                                fontSize = 18.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = TextPrimary
-                                            )
-                                        )
-                                        Text(
-                                            text = "Lihat semua",
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Accent
-                                            ),
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable { onlineSearchViewModel.setCategory(OnlineSearchCategory.LAGU) }
-                                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                        )
-                                    }
+                                item("semua_header_lagu") {
+                                    HeaderHasilCari("Lagu") { onlineSearchViewModel.setCategory(OnlineSearchCategory.LAGU) }
                                 }
-
-                                items(hasil.songs.take(4), key = { "semua_song_${it.id}" }) { song ->
-                                    TrackRowItem(
-                                        song = song,
-                                        onClick = { onPlaySong(song, emptyList()) },
-                                        onMoreClick = { onOpenAddToPlaylist(song) },
-                                        modifier = Modifier.padding(horizontal = 16.dp)
-                                    )
+                                items(hasil.songs.take(3), key = { "semua_song_${it.id}" }) { song ->
+                                    BarisLaguCari(song, { onPlaySong(song, emptyList()) }, { onOpenAddToPlaylist(song) },
+                                        sedangDiputar = laguDiputar != null && (song.id == laguDiputar.id ||
+                                            (!song.videoId.isNullOrBlank() && song.videoId == laguDiputar.videoId)))
                                 }
                             }
-
-                            if (hasil.artists.isNotEmpty()) {
-                                item(key = "semua_header_artis") {
-                                    Text(
-                                        text = "Artis",
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = TextPrimary
-                                        ),
-                                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 12.dp)
-                                    )
-                                }
-
-                                item(key = "semua_row_artis") {
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 16.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                    ) {
-                                        items(hasil.artists, key = { "semua_art_${it.browseId}" }) { artist ->
-                                            ArtistCircularItem(
-                                                artist = artist,
-                                                onClick = { onNavigateToArtist(artist.browseId) }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
                             if (hasil.videos.isNotEmpty()) {
                                 item("semua_header_video") {
-                                    HeaderVideoCari { onlineSearchViewModel.setCategory(OnlineSearchCategory.VIDEO) }
+                                    HeaderHasilCari("Video") { onlineSearchViewModel.setCategory(OnlineSearchCategory.VIDEO) }
                                 }
                                 item("semua_row_video") {
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 24.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                    ) {
+                                    LazyRow(contentPadding = PaddingValues(horizontal = 24.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         items(hasil.videos, key = { it.id }) { video ->
                                             KartuVideoCari(video, { onPlaySong(video, emptyList()) }, { onOpenAddToPlaylist(video) })
                                         }
                                     }
                                 }
                             }
-
                             if (hasil.albums.isNotEmpty()) {
-                                item(key = "semua_header_album") { JudulCari("Album") }
-
-                                item(key = "semua_row_album") {
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 16.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                    ) {
-                                        items(hasil.albums, key = { "semua_alb_${it.browseId}" }) { album ->
-                                            KartuAlbumCari(
-                                                album = album,
-                                                onClick = { onNavigateToAlbum(album.browseId) }
-                                            )
+                                item("semua_header_album") {
+                                    HeaderHasilCari("Album") { onlineSearchViewModel.setCategory(OnlineSearchCategory.ALBUM) }
+                                }
+                                item("semua_row_album") {
+                                    LazyRow(contentPadding = PaddingValues(horizontal = 24.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        items(hasil.albums, key = { it.browseId }) { album ->
+                                            KartuAlbumCari(album) { onNavigateToAlbum(album.browseId) }
                                         }
                                     }
                                 }
-                            }
-
-                            item(key = "semua_bottom_spacer") {
-                                Spacer(modifier = Modifier.height(16.dp))
                             }
                         }
                         is OnlineSearchUiState.Berisi -> {
@@ -597,7 +522,7 @@ private fun ArtistRowItem(artist: ArtistSearchResult, onClick: () -> Unit, modif
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
+                    color = TeksCari
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -607,7 +532,7 @@ private fun ArtistRowItem(artist: ArtistSearchResult, onClick: () -> Unit, modif
                 text = "Artis",
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontSize = 12.sp,
-                    color = TextSecondary
+                    color = RedupCari
                 ),
                 maxLines = 1
             )
@@ -638,7 +563,7 @@ private fun AlbumRowItem(album: AlbumSearchResult, onClick: () -> Unit, modifier
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
+                    color = TeksCari
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -649,7 +574,7 @@ private fun AlbumRowItem(album: AlbumSearchResult, onClick: () -> Unit, modifier
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontSize = 12.sp,
-                    color = TextSecondary
+                    color = RedupCari
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -660,7 +585,7 @@ private fun AlbumRowItem(album: AlbumSearchResult, onClick: () -> Unit, modifier
 
 @Composable
 private fun SearchCategoryChip(label: String, isSelected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(18.dp)
     val targetBgColor = if (isSelected) TeksCari else KartuCari
     val targetTextColor = if (isSelected) LatarCari else RedupCari
     val bgColor by animateColorAsState(
@@ -684,98 +609,19 @@ private fun SearchCategoryChip(label: String, isSelected: Boolean, onClick: () -
         modifier = Modifier
             .clip(shape)
             .background(bgColor)
-            .border(1.dp, GarisCari, shape)
+            .then(if (isSelected) Modifier else Modifier.border(1.dp, GarisCari, shape))
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .height(36.dp).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 12.sp,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = textColor
             )
         )
-    }
-}
-
-@Composable
-private fun TopResultCard(
-    topResult: TopResult,
-    onPlaySong: (Song, List<Song>) -> Unit,
-    onNavigateToArtist: (String) -> Unit,
-    onNavigateToAlbum: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val currentPlaySong by rememberUpdatedState(onPlaySong)
-    val currentNavigateToArtist by rememberUpdatedState(onNavigateToArtist)
-    val currentNavigateToAlbum by rememberUpdatedState(onNavigateToAlbum)
-    val currentTopResult by rememberUpdatedState(topResult)
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "Hasil teratas",
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            ),
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(SurfaceHigh)
-                .border(width = 1.dp, color = Border, shape = RoundedCornerShape(16.dp))
-                .clickable {
-                    when (currentTopResult.type) {
-                        TopResultType.LAGU -> currentTopResult.song?.let { currentPlaySong(it, listOf(it)) }
-                        TopResultType.ARTIS -> currentNavigateToArtist(currentTopResult.id)
-                        TopResultType.ALBUM -> currentNavigateToAlbum(currentTopResult.id)
-                    }
-                }
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                val isArtist = topResult.type == TopResultType.ARTIS
-                ThumbnailArt(
-                    thumbnailUrl = topResult.thumbnailUrl,
-                    contentDescription = topResult.title,
-                    modifier = Modifier.size(76.dp),
-                    shape = if (isArtist) CircleShape else RoundedCornerShape(8.dp)
-                )
-                Spacer(modifier = Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                    Text(
-                        text = topResult.title,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
-                        ),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val subtitleText = topResult.subtitle ?: when (topResult.type) {
-                        TopResultType.LAGU -> "Lagu"
-                        TopResultType.ARTIS -> "Artis"
-                        TopResultType.ALBUM -> "Album"
-                    }
-                    Text(
-                        text = subtitleText,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 13.sp,
-                            color = TextSecondary
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
     }
 }
 

@@ -306,16 +306,16 @@ object YouTubeMusicApi {
             val songs = parseSongSearch(executeSearchRequest(trimmedQuery, PARAMS_SONGS))
             Result.success(songs.filter { it.jenis == JenisLagu.LAGU })
         } catch (e: UnknownHostException) {
-            Log.e(TAG, "Pencarian versi lagu gagal: tidak ada internet (${e.message})")
+            Log.e(TAG, "Pencarian versi lagu gagal: tidak ada internet")
             Result.failure(Exception("Tidak ada koneksi internet"))
         } catch (e: SocketTimeoutException) {
-            Log.e(TAG, "Pencarian versi lagu gagal: batas waktu terlampaui (${e.message})")
+            Log.e(TAG, "Pencarian versi lagu gagal: batas waktu terlampaui")
             Result.failure(Exception("Koneksi terlalu lama"))
         } catch (e: HttpException) {
-            Log.e(TAG, "Pencarian versi lagu gagal: ${e.message}")
+            Log.e(TAG, "Pencarian versi lagu gagal")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Pencarian versi lagu gagal: ${e.message}")
+            Log.e(TAG, "Pencarian versi lagu gagal")
             Result.failure(Exception("Gagal memuat hasil"))
         }
     }
@@ -591,6 +591,53 @@ object YouTubeMusicApi {
      */
     suspend fun browse(browseId: String): String = withContext(Dispatchers.IO) {
         executePostRequest(BROWSE_URL, buildBrowseRequestBody(browseId))
+    }
+
+    internal fun uraiTanggaLagu(json: String): List<Song> {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return emptyList()
+        val items = mutableListOf<JSONObject>()
+        findItemRenderers(root, items)
+        return items.asSequence().mapNotNull { item ->
+            val judul = item.optJSONArray("flexColumns")?.optJSONObject(0)
+                ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text")
+            if (extractRunsText(judul).isBlank()) return@mapNotNull null
+            val id = item.optJSONObject("playlistItemData")?.optString("videoId")?.takeIf { it.isNotBlank() }
+                ?: findWatchEndpointVideoId(item) ?: return@mapNotNull null
+            parseSongItem(item, id)?.takeIf { it.jenis == JenisLagu.LAGU }
+        }.distinctBy { it.videoId }.take(10).toList()
+    }
+
+    internal fun uraiRilisBaru(json: String): List<AlbumSearchResult> {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return emptyList()
+        val items = mutableListOf<JSONObject>()
+        findAllObjectsNamed(root, "musicTwoRowItemRenderer", items)
+        return items.mapNotNull { item ->
+            val endpoint = item.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")
+            val id = endpoint?.optString("browseId")?.takeIf { it.startsWith("MPRE") }
+                ?: findBrowseEndpointWithPrefix(item.optJSONObject("title") ?: return@mapNotNull null, "MPRE")
+                ?: return@mapNotNull null
+            val judul = extractRunsText(item.optJSONObject("title")).ifBlank { return@mapNotNull null }
+            val subtitle = item.optJSONObject("subtitle")
+            val runs = subtitle?.optJSONArray("runs")
+            val artisTertaut = (0 until (runs?.length() ?: 0)).mapNotNull { i ->
+                val run = runs?.optJSONObject(i) ?: return@mapNotNull null
+                val browseId = run.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")
+                    ?.optString("browseId")
+                run.optString("text").trim().takeIf { browseId?.startsWith("UC") == true && it.isNotBlank() }
+            }
+            val tahun = Regex("(?:19|20)\\d{2}")
+            val segmen = extractRunsText(subtitle).split('•', '·').map(String::trim)
+            val artis = artisTertaut.joinToString(", ").ifBlank {
+                segmen.firstOrNull {
+                    it.isNotBlank() && !tahun.matches(it) &&
+                        it.lowercase(Locale.ROOT) !in setOf("album", "single", "singel", "ep")
+                }.orEmpty()
+            }
+            val thumbs = (item.optJSONObject("thumbnailRenderer") ?: item.optJSONObject("thumbnail"))
+                ?.optJSONObject("musicThumbnailRenderer")?.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+            AlbumSearchResult(id, judul, artis, segmen.firstOrNull(tahun::matches),
+                upgradeThumbnailUrl(thumbs?.optJSONObject(thumbs.length() - 1)?.optString("url")))
+        }.distinctBy { it.browseId }
     }
 
     /**
@@ -1170,7 +1217,7 @@ object YouTubeMusicApi {
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mem-parsing saran YouTube Music: ${e.message}")
+            Log.e(TAG, "Gagal mem-parsing saran YouTube Music")
         }
         return list.distinct()
     }

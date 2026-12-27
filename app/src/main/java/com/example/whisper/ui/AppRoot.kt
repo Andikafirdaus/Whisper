@@ -387,6 +387,7 @@ fun AppRoot(
                     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
                     SearchScreen(
                         rekomendasi = homeState.forYouSongs,
+                        laguDiputar = playerState.currentSong.takeIf { playerState.isPlaying },
                         initialMood = pendingMood,
                         onMoodConsumed = { pendingMood = null },
                         onPlaySong = handlePlaySong,

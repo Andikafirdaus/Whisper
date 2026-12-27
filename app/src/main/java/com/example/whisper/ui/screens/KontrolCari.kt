@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -63,7 +64,7 @@ internal fun KolomCari(
     onBatal: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 16.dp),
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         BasicTextField(
@@ -85,13 +86,17 @@ internal fun KolomCari(
                     }
                     if (kueri.isNotEmpty()) {
                         IconButton(onClick = { onUbah("") }, modifier = Modifier.size(40.dp)) {
-                            Icon(IkonCari.Tutup, "Kosongkan pencarian", Modifier.size(18.dp), tint = RedupCari)
+                            Box(Modifier.size(26.dp).background(AbuSampulCari, CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(IkonCari.Tutup, "Kosongkan pencarian", Modifier.size(14.dp), tint = TeksCari)
+                            }
                         }
                     }
                 }
             }
         )
-        TextButton(onClick = onBatal) { Text("Batal", color = TeksCari, fontSize = 16.sp) }
+        TextButton(onClick = onBatal) {
+            Text("Batal", color = TeksCari, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 

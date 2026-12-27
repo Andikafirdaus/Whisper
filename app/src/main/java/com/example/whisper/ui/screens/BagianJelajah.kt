@@ -30,18 +30,28 @@ import com.example.whisper.data.model.SimilarArtist
 import com.example.whisper.data.model.Song
 import com.example.whisper.ui.components.IkonCari
 import com.example.whisper.ui.components.ThumbnailArt
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import com.example.whisper.data.local.SampulGenre
+import com.example.whisper.data.model.AlbumSearchResult
+import androidx.compose.ui.text.style.TextAlign
 
 internal val LatarCari = Color(0xFF0B0B0F)
 internal val KartuCari = Color(0xFF1C1C21)
 internal val GarisCari = Color(0xFF2C2C32)
 internal val TeksCari = Color(0xFFF5F5F7)
 internal val RedupCari = Color(0xFFA1A1A9)
-private val TeksCover = Color(0xFFD0D0D6)
-private val genreCari = listOf("Pop", "Rock", "Hip hop", "Indie", "Elektronik", "Jazz")
+internal val TeksCover = Color(0xFFD0D0D6)
+internal val AbuSampulCari = Color(0xFF3A3A41)
+internal val genreCari = listOf("Pop", "Rock", "Hip hop", "Indie", "Elektronik", "Jazz")
+private val rotasiSampulBesar = listOf(18f, 22f, 16f, 24f, 20f, 17f)
+private val rotasiSampulKecil = listOf(-10f, -6f, -12f, -4f, -8f, -9f)
 
 internal fun LazyListScope.bagianJelajah(
     rekomendasi: List<Song>,
     riwayat: List<String>,
+    sampul: Map<String, SampulGenre>,
     onCari: (String) -> Unit,
     onPutar: (Song, List<Song>) -> Unit
 ) {
@@ -78,11 +88,7 @@ internal fun LazyListScope.bagianJelajah(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             baris.forEach { nama ->
-                Box(
-                    Modifier.weight(1f).height(84.dp).kartuCari(20)
-                        .clickable(role = Role.Button) { onCari(nama) }.padding(14.dp),
-                    contentAlignment = Alignment.BottomStart
-                ) { LabelCari(nama) }
+                KartuGenre(nama, sampul[nama], Modifier.weight(1f)) { onCari(nama) }
             }
         }
     }
@@ -91,6 +97,25 @@ internal fun LazyListScope.bagianJelajah(
         items(riwayat, key = { "jelajah_$it" }) { kueri ->
             BarisRiwayatCari(kueri, onClick = { onCari(kueri) })
         }
+    }
+}
+
+@Composable
+private fun KartuGenre(nama: String, sampul: SampulGenre?, modifier: Modifier, onCari: () -> Unit) {
+    val indeks = genreCari.indexOf(nama)
+    val bentukBesar = RoundedCornerShape(12.dp)
+    Box(modifier.height(84.dp).kartuCari(20).clickable(role = Role.Button, onClick = onCari)) {
+        ThumbnailArt(
+            sampul?.besar, "", Modifier.align(Alignment.BottomEnd).offset(x = (-6).dp, y = 12.dp)
+                .size(60.dp).rotate(rotasiSampulBesar[indeks]).shadow(4.dp, bentukBesar),
+            bentukBesar, GarisCari
+        )
+        ThumbnailArt(
+            sampul?.kecil, "", Modifier.align(Alignment.BottomEnd).offset(x = 30.dp, y = 16.dp)
+                .size(46.dp).rotate(rotasiSampulKecil[indeks]).alpha(.75f),
+            RoundedCornerShape(10.dp), AbuSampulCari
+        )
+        Box(Modifier.align(Alignment.TopStart).padding(14.dp)) { LabelCari(nama) }
     }
 }
 
@@ -123,8 +148,43 @@ internal fun LazyListScope.artisUntukmu(artis: List<SimilarArtist>, onBukaArtis:
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ThumbnailArt(item.thumbnailUrl, item.name, Modifier.size(72.dp), CircleShape, KartuCari)
-                    Text(item.name, color = TeksCari, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    ThumbnailArt(item.thumbnailUrl, item.name, Modifier.size(76.dp), CircleShape, KartuCari)
+                    Text(item.name, Modifier.fillMaxWidth(), color = TeksCari, fontSize = 13.sp,
+                        lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+internal fun LazyListScope.tanggaLaguCari(
+    lagu: List<Song>, onPutar: (Song, List<Song>) -> Unit, onMenu: (Song) -> Unit
+) {
+    val antrean = lagu.take(10)
+    if (antrean.isEmpty()) return
+    item("judul_tangga") { JudulCari("Tangga lagu populer") }
+    items(antrean.size, key = { "tangga_${antrean[it].id}" }) { indeks ->
+        val item = antrean[indeks]
+        BarisLaguCari(item, { onPutar(item, antrean) }, { onMenu(item) }, peringkat = indeks + 1)
+    }
+}
+
+internal fun LazyListScope.rilisBaruCari(album: List<AlbumSearchResult>, onAlbum: (String) -> Unit) {
+    if (album.isEmpty()) return
+    item("judul_rilis") { JudulCari("Baru dirilis") }
+    item("rilis_baru") {
+        LazyRow(modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(album, key = { it.browseId }) { item ->
+                Column(Modifier.width(140.dp).clickable { onAlbum(item.browseId) },
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ThumbnailArt(item.thumbnailUrl, item.title, Modifier.size(140.dp), RoundedCornerShape(16.dp), KartuCari)
+                    Text(item.title, color = TeksCari, fontSize = 14.sp, lineHeight = 19.sp,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (item.artist.isNotBlank()) Text(item.artist, color = RedupCari, fontSize = 12.sp,
+                        lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
