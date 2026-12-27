@@ -34,9 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,11 +52,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -87,17 +83,15 @@ import com.example.whisper.data.model.AlbumSearchResult
 import com.example.whisper.data.model.SimilarArtist
 import com.example.whisper.data.model.Song
 import com.example.whisper.ui.components.LocalTinggiDok
-import com.example.whisper.ui.components.AppIcons
+import com.example.whisper.ui.components.BarisLaguDetail
+import com.example.whisper.ui.components.GayaBarisDetail
+import com.example.whisper.ui.components.IkonDetail
+import com.example.whisper.ui.components.OpsiLaguDetail
+import com.example.whisper.ui.components.PesanDetail
+import com.example.whisper.ui.components.TombolBulatDetail
 import com.example.whisper.ui.components.ThumbnailArt
-import com.example.whisper.ui.theme.Accent
-import com.example.whisper.ui.theme.Background
 import com.example.whisper.ui.theme.DarkAppColors
 import com.example.whisper.ui.theme.LocalAppColors
-import com.example.whisper.ui.theme.SurfaceHigh
-import com.example.whisper.ui.theme.TextMuted
-import com.example.whisper.ui.theme.TextPrimary
-import com.example.whisper.ui.theme.TextSecondary
-import com.example.whisper.utils.formatDurasi
 import com.example.whisper.utils.gaussianish
 import com.example.whisper.viewmodels.AppleArtistState
 import com.example.whisper.viewmodels.ArtistUiState
@@ -315,7 +309,7 @@ private fun ArtistScreenContent(
         ?.artwork?.backgroundColor?.toComposeColor()
     val targetPageColor = (photoDominantColor ?: appleBg)
         ?.forPageBackground()
-        ?: DarkAppColors.background
+        ?: LatarPustaka
     val pageColor by animateColorAsState(
         targetValue = targetPageColor,
         animationSpec = tween(350),
@@ -332,54 +326,26 @@ private fun ArtistScreenContent(
     ) {
         when (val state = uiState) {
             is ArtistUiState.Memuat -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+                Column(
+                    Modifier.fillMaxWidth().padding(top = statusBarHeight + 68.dp)
+                        .padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(32.dp),
-                        color = Accent,
-                        strokeWidth = 3.dp
-                    )
+                    KerangkaArtis(Modifier.fillMaxWidth().height(200.dp))
+                    KerangkaArtis(Modifier.fillMaxWidth().height(88.dp))
+                    repeat(5) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            KerangkaArtis(Modifier.size(56.dp))
+                            KerangkaArtis(Modifier.weight(1f).height(32.dp))
+                        }
+                    }
                 }
             }
 
             is ArtistUiState.Galat -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = statusBarHeight)
-                        .padding(horizontal = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = state.pesan,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 15.sp,
-                            color = TextSecondary
-                        ),
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(SurfaceHigh)
-                            .clickable { artistViewModel.cobaLagi() }
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Coba lagi",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Accent
-                            )
-                        )
-                    }
-                }
+                PesanDetail(state.pesan, artistViewModel::cobaLagi,
+                    Modifier.fillMaxSize(), judul = "Artis", ukuranJudul = 24)
             }
 
             is ArtistUiState.Sukses -> {
@@ -406,7 +372,6 @@ private fun ArtistScreenContent(
                             keyColor = appleKeyColor,
                             pageColor = pageColor,
                             height = heroHeight,
-                            statusBarHeight = statusBarHeight,
                             parallaxY = parallaxY,
                             alphaState = heroAlpha,
                             showActions = artist.topSongs.isNotEmpty(),
@@ -419,54 +384,26 @@ private fun ArtistScreenContent(
                     val featuredRelease = artist.albums.firstOrNull() ?: artist.singles.firstOrNull()
                     if (featuredRelease != null) {
                         item(key = "featured_release") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(SurfaceHigh)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .height(88.dp).clip(RoundedCornerShape(20.dp)).background(KartuPustaka)
                                     .clickable { onNavigateToAlbum(featuredRelease.browseId) }
-                                    .padding(12.dp)
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    ThumbnailArt(
-                                        thumbnailUrl = featuredRelease.thumbnailUrl,
-                                        contentDescription = "Sampul ${featuredRelease.title}",
-                                        modifier = Modifier
-                                            .size(72.dp)
-                                            .clip(RoundedCornerShape(10.dp)),
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(14.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        if (!featuredRelease.year.isNullOrBlank()) {
-                                            Text(
-                                                text = featuredRelease.year,
-                                                style = MaterialTheme.typography.bodySmall.copy(
-                                                    fontSize = 12.sp,
-                                                    color = TextMuted
-                                                )
-                                            )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                        }
-                                        Text(
-                                            text = featuredRelease.title,
-                                            style = MaterialTheme.typography.bodyLarge.copy(
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = TextPrimary
-                                            ),
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = AppIcons.ChevronRight,
-                                        contentDescription = null,
-                                        tint = TextMuted,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                                ThumbnailArt(featuredRelease.thumbnailUrl, "Sampul rilisan terbaru",
+                                    Modifier.size(64.dp), RoundedCornerShape(12.dp), GarisPustaka)
+                                Column(Modifier.weight(1f)) {
+                                    val tahun = featuredRelease.year?.takeIf { it.isNotBlank() }
+                                    Text(if (tahun == null) "Rilisan terbaru" else "Rilisan terbaru · $tahun",
+                                        color = RedupPustaka, fontSize = 12.sp, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis)
+                                    Text(featuredRelease.title, color = TeksPustaka, fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis)
                                 }
+                                Icon(IkonDetail.Berikut, null, Modifier.size(20.dp), tint = RedupPustaka)
                             }
                         }
                     }
@@ -483,16 +420,16 @@ private fun ArtistScreenContent(
                             Text(
                                 text = "Lagu teratas",
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 18.sp,
+                                    fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = TextPrimary
+                                    color = TeksPustaka
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
                             Icon(
-                                imageVector = AppIcons.ChevronRight,
+                                imageVector = IkonDetail.Berikut,
                                 contentDescription = "Lihat semua lagu",
-                                tint = TextMuted,
+                                tint = DarkAppColors.textMuted,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -505,7 +442,7 @@ private fun ArtistScreenContent(
                                     .fillMaxWidth()
                                     .padding(horizontal = 20.dp, vertical = 12.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(SurfaceHigh.copy(alpha = 0.5f))
+                                    .background(KartuPustaka)
                                     .padding(24.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -513,7 +450,7 @@ private fun ArtistScreenContent(
                                     text = "Tidak ada lagu populer yang tersedia",
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontSize = 14.sp,
-                                        color = TextSecondary
+                                        color = RedupPustaka
                                     ),
                                     textAlign = TextAlign.Center
                                 )
@@ -525,67 +462,9 @@ private fun ArtistScreenContent(
                             items = songsToDisplay,
                             key = { song -> song.id.ifBlank { song.videoId ?: song.title } }
                         ) { song ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onPlaySong(song, artist.topSongs) }
-                                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ThumbnailArt(
-                                    thumbnailUrl = song.thumbnailUrl,
-                                    contentDescription = "Sampul ${song.title}",
-                                    modifier = Modifier.size(48.dp),
-                                    shape = RoundedCornerShape(8.dp)
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = song.title,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = TextPrimary
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-
-                                    // Nama Artis di bawah judul
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = song.artist,
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            fontSize = 12.sp,
-                                            color = TextSecondary
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (song.durationMs > 0) {
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = formatDurasi(song.durationMs),
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            fontSize = 12.sp,
-                                            color = TextMuted
-                                        )
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onOpenAddToPlaylist(song) },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.MoreVert,
-                                        contentDescription = "Menu aksi lagu ${song.title}",
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
+                            BarisLaguDetail(song, GayaBarisDetail.Artis,
+                                onPutar = { onPlaySong(song, artist.topSongs) },
+                                akhir = { OpsiLaguDetail(20.dp) { onOpenAddToPlaylist(song) } })
                         }
                     }
 
@@ -604,16 +483,16 @@ private fun ArtistScreenContent(
                                 Text(
                                     text = "Album",
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontSize = 18.sp,
+                                        fontSize = 20.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = TextPrimary
+                                        color = TeksPustaka
                                     ),
                                     modifier = Modifier.weight(1f)
                                 )
                                 Icon(
-                                    imageVector = AppIcons.ChevronRight,
+                                    imageVector = IkonDetail.Berikut,
                                     contentDescription = "Lihat semua album",
-                                    tint = TextMuted,
+                                    tint = DarkAppColors.textMuted,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -621,7 +500,7 @@ private fun ArtistScreenContent(
                         item(key = "albums_row") {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 items(artist.albums, key = { it.browseId }) { album ->
                                     ArtistReleaseCard(
@@ -655,17 +534,17 @@ private fun ArtistScreenContent(
                                 Text(
                                     text = "Single & EP",
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontSize = 18.sp,
+                                        fontSize = 20.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = TextPrimary
+                                        color = TeksPustaka
                                     ),
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (hasMoreSingles) {
                                     Icon(
-                                        imageVector = AppIcons.ChevronRight,
+                                        imageVector = IkonDetail.Berikut,
                                         contentDescription = "Lihat semua single dan EP",
-                                        tint = TextMuted,
+                                        tint = DarkAppColors.textMuted,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -674,7 +553,7 @@ private fun ArtistScreenContent(
                         item(key = "singles_row") {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 items(artist.singles, key = { it.browseId }) { single ->
                                     ArtistReleaseCard(
@@ -692,9 +571,9 @@ private fun ArtistScreenContent(
                             Text(
                                 text = "Rilisan",
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 18.sp,
+                                    fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = TextPrimary
+                                    color = TeksPustaka
                                 ),
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                             )
@@ -703,7 +582,7 @@ private fun ArtistScreenContent(
                                     .fillMaxWidth()
                                     .padding(horizontal = 20.dp, vertical = 8.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(SurfaceHigh.copy(alpha = 0.5f))
+                                    .background(KartuPustaka)
                                     .padding(24.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -711,7 +590,7 @@ private fun ArtistScreenContent(
                                     text = "Belum ada album atau single yang tersedia",
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontSize = 14.sp,
-                                        color = TextSecondary
+                                        color = RedupPustaka
                                     ),
                                     textAlign = TextAlign.Center
                                 )
@@ -725,7 +604,7 @@ private fun ArtistScreenContent(
                                 modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                CircularProgressIndicator(Modifier.size(20.dp), color = Accent, strokeWidth = 2.dp)
+                                KerangkaArtis(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(112.dp))
                             }
                         }
                         is VideoArtisState.Siap -> {
@@ -741,10 +620,10 @@ private fun ArtistScreenContent(
                             Text(
                                 text = "Artis serupa",
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 18.sp,
+                                    fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = (-0.2).sp,
-                                    color = TextPrimary
+                                    color = TeksPustaka
                                 ),
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                             )
@@ -772,10 +651,10 @@ private fun ArtistScreenContent(
                             Text(
                                 text = "Informasi",
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 18.sp,
+                                    fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = (-0.2).sp,
-                                    color = TextPrimary
+                                    color = TeksPustaka
                                 ),
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                             )
@@ -787,7 +666,7 @@ private fun ArtistScreenContent(
                                     .fillMaxWidth()
                                     .padding(horizontal = 20.dp)
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(SurfaceHigh.copy(alpha = 0.55f))
+                                    .background(KartuPustaka)
                                     .padding(horizontal = 16.dp, vertical = 14.dp)
                             ) {
                                 if (!artist.listeners.isNullOrBlank()) {
@@ -797,7 +676,7 @@ private fun ArtistScreenContent(
                                             fontSize = 11.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             letterSpacing = 0.4.sp,
-                                            color = TextMuted
+                                            color = DarkAppColors.textMuted
                                         )
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -805,11 +684,11 @@ private fun ArtistScreenContent(
                                 Text(
                                     text = bio,
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 14.5.sp,
-                                        lineHeight = 22.sp,
+                                        fontSize = 14.sp,
+                                        lineHeight = 21.sp,
                                         letterSpacing = 0.05.sp,
                                         fontWeight = FontWeight.Normal,
-                                        color = TextPrimary.copy(alpha = 0.82f)
+                                        color = TeksSampulHero
                                     ),
                                     maxLines = if (expanded) Int.MAX_VALUE else 4,
                                     overflow = TextOverflow.Ellipsis
@@ -828,15 +707,8 @@ private fun ArtistScreenContent(
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             letterSpacing = 0.1.sp,
-                                            color = TextPrimary
+                                            color = TeksPustaka
                                         )
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Icon(
-                                        imageVector = if (expanded) AppIcons.ChevronUp else AppIcons.ChevronDown,
-                                        contentDescription = null,
-                                        tint = TextPrimary,
-                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                             }
@@ -1029,7 +901,6 @@ private fun ArtistHeroHeader(
     keyColor: Color?,
     pageColor: Color,
     height: Dp,
-    statusBarHeight: Dp,
     parallaxY: State<Float>,
     alphaState: State<Float>,
     showActions: Boolean,
@@ -1068,7 +939,7 @@ private fun ArtistHeroHeader(
             if (photoUrl != null) {
                 HeroPhotoLayer(photoUrl = photoUrl, side = side, parallaxY = parallaxY)
             } else {
-                Box(Modifier.fillMaxSize().background(pageColor))
+                Box(Modifier.fillMaxSize().background(GarisPustaka))
             }
         }
 
@@ -1076,36 +947,6 @@ private fun ArtistHeroHeader(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Brush.verticalGradient(colorStops = washStops))
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(statusBarHeight + 60.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.38f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(190.dp)
-                .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            pageColor.copy(alpha = 0f),
-                            pageColor.copy(alpha = 0.55f)
-                        )
-                    )
-                )
         )
 
         if (identityAlpha > 0.001f) {
@@ -1129,14 +970,9 @@ private fun ArtistHeroHeader(
                         Text(
                             text = name,
                             style = TextStyle(
-                                fontSize = 30.sp,
+                                fontSize = 40.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                shadow = Shadow(
-                                    color = Color.Black.copy(alpha = 0.5f),
-                                    offset = Offset(0f, 2f),
-                                    blurRadius = 8f
-                                )
+                                color = TeksPustaka
                             ),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -1148,22 +984,18 @@ private fun ArtistHeroHeader(
                 if (showActions && songs.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(14.dp))
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        ArtistCircleAction(AppIcons.Shuffle, "Acak lagu artis", SurfaceHigh) {
+                        TombolBulatDetail(IkonDetail.Acak, "Acak lagu artis", 56.dp, 24.dp, KartuPustaka) {
                             val shuffled = songs.shuffled()
                             onPlaySong(shuffled.first(), shuffled)
                         }
-                        ArtistCircleAction(
-                            AppIcons.Play,
-                            "Putar lagu artis",
-                            keyColor ?: TextPrimary,
-                            iconSize = 32.dp
-                        ) {
+                        TombolBulatDetail(IkonDetail.Putar, "Putar lagu artis", 64.dp, 28.dp,
+                            keyColor ?: TeksPustaka, warnaIkon = LatarPustaka) {
                             onPlaySong(songs.first(), songs)
                         }
-                        ArtistCircleAction(AppIcons.Repeat, "Radio artis", SurfaceHigh) {
+                        TombolBulatDetail(IkonDetail.Radio, "Radio artis", 56.dp, 24.dp, KartuPustaka) {
                             onPlayRadio(songs.first())
                         }
                     }
@@ -1193,6 +1025,7 @@ private fun HeroPhotoLayer(photoUrl: String, side: Dp, parallaxY: State<Float>) 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(GarisPustaka)
             .graphicsLayer { translationY = parallaxY.value }
     ) {
         AsyncImage(
@@ -1240,30 +1073,8 @@ private fun HeroLogo(logoUrl: String) {
 }
 
 @Composable
-private fun ArtistCircleAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    description: String,
-    fill: Color,
-    iconSize: Dp = 22.dp,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .size(if (icon == AppIcons.Play) 66.dp else 52.dp)
-            .clip(CircleShape)
-            .background(fill)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = if (icon == AppIcons.Play) Background else TextPrimary,
-            modifier = Modifier
-                .size(iconSize)
-                .then(if (icon == AppIcons.Play) Modifier.padding(start = 3.dp) else Modifier)
-        )
-    }
+private fun KerangkaArtis(modifier: Modifier) {
+    Box(modifier.background(KartuPustaka, RoundedCornerShape(12.dp)))
 }
 
 @Composable
@@ -1275,7 +1086,6 @@ private fun ArtistTopBar(
     onBack: () -> Unit
 ) {
     val alpha = topBarAlpha.value
-    val isScrolled = alpha > 0.5f
 
     Box(
         modifier = Modifier
@@ -1290,24 +1100,8 @@ private fun ArtistTopBar(
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isScrolled) Color.Transparent
-                        else Color.Black.copy(alpha = 0.4f * (1f - alpha))
-                    )
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = AppIcons.ArrowBack,
-                    contentDescription = "Kembali",
-                    tint = if (isScrolled) TextPrimary else Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            TombolBulatDetail(IkonDetail.Kembali, "Kembali", 40.dp, 22.dp,
+                LatarPustaka.copy(alpha = 0.6f), warnaIkon = Color.White, onClick = onBack)
 
             Spacer(modifier = Modifier.width(12.dp))
 
@@ -1315,7 +1109,7 @@ private fun ArtistTopBar(
                 text = artistName,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary,
+                color = TeksPustaka,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -1338,7 +1132,7 @@ private fun LazyListScope.bagianVideoArtis(
         Text(
             text = judul,
             style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary
+                fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TeksPustaka
             ),
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
         )
@@ -1346,31 +1140,34 @@ private fun LazyListScope.bagianVideoArtis(
     item(key = "${kunci}_row") {
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(video, key = { it.videoId ?: it.id }) { klip ->
-                Column(Modifier.width(160.dp).clip(RoundedCornerShape(12.dp)).clickable {
+                Column(Modifier.width(200.dp).clip(RoundedCornerShape(12.dp)).clickable {
                     onPlaySong(klip, video)
                 }) {
                     ThumbnailArt(
                         thumbnailUrl = klip.thumbnailUrl,
                         contentDescription = "Sampul ${klip.title}",
-                        modifier = Modifier.fillMaxWidth().height(90.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        modifier = Modifier.fillMaxWidth().height(112.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        fallbackColor = GarisPustaka
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = klip.title,
                         style = MaterialTheme.typography.bodyMedium,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary,
+                        color = TeksPustaka,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = klip.artist,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        color = RedupPustaka,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1395,7 +1192,8 @@ private fun ArtistReleaseCard(
             thumbnailUrl = release.thumbnailUrl,
             contentDescription = "Sampul ${release.title}",
             modifier = Modifier.size(140.dp),
-            shape = RoundedCornerShape(12.dp)
+            shape = RoundedCornerShape(12.dp),
+            fallbackColor = GarisPustaka
         )
         Spacer(modifier = Modifier.height(8.dp))
         Column(
@@ -1408,7 +1206,7 @@ private fun ArtistReleaseCard(
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
+                    color = TeksPustaka
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1418,8 +1216,8 @@ private fun ArtistReleaseCard(
                 Text(
                     text = release.year,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 12.sp,
-                        color = TextSecondary
+                        fontSize = 13.sp,
+                        color = RedupPustaka
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1448,17 +1246,18 @@ private fun SimilarArtistItem(
         ThumbnailArt(
             thumbnailUrl = artist.thumbnailUrl,
             contentDescription = "Foto ${artist.name}",
-            modifier = Modifier.size(88.dp),
-            shape = CircleShape
+            modifier = Modifier.size(96.dp),
+            shape = CircleShape,
+            fallbackColor = GarisPustaka
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = artist.name,
             style = MaterialTheme.typography.bodySmall.copy(
-                fontSize = 12.5.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.1.sp,
-                color = TextPrimary.copy(alpha = 0.9f)
+                color = TeksPustaka
             ),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

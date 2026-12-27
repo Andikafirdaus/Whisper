@@ -1,30 +1,24 @@
 package com.example.whisper.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,11 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,239 +40,112 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.whisper.data.coverColor
 import com.example.whisper.data.model.Song
-import com.example.whisper.ui.theme.Background
-import com.example.whisper.ui.theme.Surface
 import com.example.whisper.ui.theme.SurfaceHigh
 import com.example.whisper.ui.theme.TextMuted
-import com.example.whisper.ui.theme.TextPrimary
-import com.example.whisper.ui.theme.TextSecondary
+import com.example.whisper.ui.screens.AbuSampulCari
+import com.example.whisper.ui.screens.GarisPustaka
+import com.example.whisper.ui.screens.KartuPustaka
+import com.example.whisper.ui.screens.LatarPustaka
+import com.example.whisper.ui.screens.RedupPustaka
+import com.example.whisper.ui.screens.TeksPustaka
+import com.example.whisper.ui.theme.DarkAppColors
 import java.io.File
 
-/**
- * Sampul penuh selebar layar (Full-Width Hero) bergaya album:
- * - Bentuk kotak/persegi (aspectRatio 1f) tanpa sudut melengkung di batas atas dan bawah.
- * - Efek parallax saat digulir.
- * - Scrim gelap (gradient scrim) di bagian bawah agar teks judul dan info terbaca kontras.
- * - Judul besar di tengah bawah dan baris info di bawah judul.
- */
 @Composable
-fun PlaylistHeroCover(
+internal fun PlaylistHeroCover(
     title: String,
-    info: String,
-    scrollOffset: Int,
+    info: String = "",
+    metadata: (@Composable () -> Unit)? = null,
     cover: @Composable () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .graphicsLayer {
-                // Efek parallax konsisten dengan AlbumScreen
-                translationY = scrollOffset * 0.5f
-            }
-    ) {
-        // Konten sampul utama (persegi, full width)
+    Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
         cover()
-
-        // Scrim gradient gelap di bagian bawah agar teks selalu terbaca kontras
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.4f),
-                            Background
-                        ),
-                        startY = 300f,
-                        endY = 1000f
-                    )
-                )
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(200.dp)
+                .background(Brush.verticalGradient(listOf(LatarPustaka.copy(alpha = 0f), LatarPustaka)))
         )
-
-        // Teks Judul Besar & Informasi Playlist di bagian bawah sampul
         Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                ),
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            if (info.isNotBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = info,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextSecondary
-                    ),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Text(title, color = TeksPustaka, fontSize = 32.sp, fontWeight = FontWeight.Bold,
+                lineHeight = 36.sp, textAlign = TextAlign.Center, maxLines = 2,
+                overflow = TextOverflow.Ellipsis)
+            if (metadata != null) {
+                metadata()
+            } else if (info.isNotBlank()) {
+                Text(info, color = RedupPustaka, fontSize = 14.sp, textAlign = TextAlign.Center,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
-/**
- * Baris tombol aksi bergaya album:
- * - Tombol Acak bulat (56dp) di kiri berlatar SurfaceHigh.
- * - Tombol Putar bulat besar (64dp) di kanan berlatar TextPrimary.
- */
 @Composable
-fun PlaylistActionButtons(
-    songsEmpty: Boolean,
-    onShuffle: () -> Unit,
-    onPlay: () -> Unit
-) {
+internal fun PlaylistActionButtons(songsEmpty: Boolean, onShuffle: () -> Unit, onPlay: () -> Unit) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Tombol Acak (Kiri, Bulat 56dp)
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(SurfaceHigh)
-                .clickable(enabled = !songsEmpty, onClick = onShuffle),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = AppIcons.Shuffle,
-                contentDescription = "Acak",
-                tint = if (!songsEmpty) TextPrimary else TextMuted,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-
-        // Tombol Putar (Kanan, Bulat Besar 64dp)
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(if (!songsEmpty) TextPrimary else SurfaceHigh)
-                .clickable(enabled = !songsEmpty, onClick = onPlay),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = AppIcons.Play,
-                contentDescription = "Putar",
-                tint = if (!songsEmpty) Background else TextMuted,
-                modifier = Modifier
-                    .size(32.dp)
-                    .offset(x = 2.dp)
-            )
-        }
+        val redup = DarkAppColors.textMuted
+        TombolBulatDetail(IkonDetail.Acak, "Acak", 56.dp, 24.dp, KartuPustaka,
+            warnaIkon = if (songsEmpty) redup else TeksPustaka, aktif = !songsEmpty, onClick = onShuffle)
+        TombolBulatDetail(IkonDetail.Putar, "Putar", 64.dp, 28.dp,
+            if (songsEmpty) AbuSampulCari else TeksPustaka,
+            warnaIkon = if (songsEmpty) redup else LatarPustaka, aktif = !songsEmpty, onClick = onPlay)
     }
 }
 
-/**
- * Bilah atas (Top Bar) melayang di atas LazyColumn bergaya album:
- * - Tombol kembali di kiri.
- * - Judul playlist muncul saat halaman digulir.
- * - Menu titik tiga di kanan dengan aksi kustom atau daftar aksi.
- */
+internal data class AksiMenuDetail(
+    val label: String,
+    val destruktif: Boolean = false,
+    val onClick: () -> Unit
+)
+
 @Composable
-fun PlaylistTopBar(
+internal fun PlaylistTopBar(
     title: String,
     isCollapsed: Boolean,
     onBack: () -> Unit,
-    menuActions: List<Pair<String, () -> Unit>> = emptyList(),
-    menuContent: (@Composable () -> Unit)? = null
+    menuActions: List<AksiMenuDetail> = emptyList(),
+    menuLabel: String = "Opsi"
 ) {
-    val topBarColor by animateColorAsState(
-        targetValue = if (isCollapsed) Background else Color.Transparent,
-        label = "topBarColor"
-    )
-    val titleAlpha by animateFloatAsState(
-        targetValue = if (isCollapsed) 1f else 0f,
-        label = "titleAlpha"
-    )
     var showMenu by remember { mutableStateOf(false) }
-
+    val warnaTombol = LatarPustaka.copy(alpha = 0.6f)
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(topBarColor)
-            .statusBarsPadding()
-            .height(56.dp)
-            .padding(horizontal = 8.dp),
+        Modifier.fillMaxWidth().background(if (isCollapsed) LatarPustaka else Color.Transparent)
+            .statusBarsPadding().height(56.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.size(44.dp)
-        ) {
-            Icon(
-                imageVector = AppIcons.ArrowBack,
-                contentDescription = "Kembali",
-                tint = TextPrimary
-            )
-        }
-
-        // Judul Playlist di Top Bar yang muncul saat di-scroll
-        Text(
-            text = title,
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 8.dp)
-                .alpha(titleAlpha),
-            color = TextPrimary,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        if (menuContent != null || menuActions.isNotEmpty()) {
+        TombolBulatDetail(IkonDetail.Kembali, "Kembali", 40.dp, 22.dp, warnaTombol,
+            warnaIkon = Color.White, onClick = onBack)
+        Text(if (isCollapsed) title else "", Modifier.weight(1f).padding(horizontal = 12.dp),
+            color = TeksPustaka, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (menuActions.isNotEmpty()) {
             Box {
-                IconButton(
-                    onClick = { showMenu = true },
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    Icon(
-                        imageVector = AppIcons.MoreVert,
-                        contentDescription = "Opsi",
-                        tint = TextPrimary
-                    )
-                }
-
+                TombolBulatDetail(IkonDetail.Opsi, menuLabel, 40.dp, 22.dp, warnaTombol,
+                    warnaIkon = Color.White, onClick = { showMenu = true })
+                val bentuk = RoundedCornerShape(14.dp)
                 DropdownMenu(
                     expanded = showMenu,
                     onDismissRequest = { showMenu = false },
-                    modifier = Modifier.background(Surface)
+                    modifier = Modifier.width(240.dp).border(1.dp, GarisPustaka, bentuk),
+                    shape = bentuk,
+                    containerColor = KartuPustaka
                 ) {
-                    if (menuContent != null) {
-                        menuContent()
-                    } else {
-                        menuActions.forEach { (label, action) ->
-                            DropdownMenuItem(
-                                text = { Text(label, color = TextPrimary) },
-                                onClick = {
-                                    showMenu = false
-                                    action()
-                                }
-                            )
-                        }
+                    menuActions.forEach { aksi ->
+                        DropdownMenuItem(
+                            text = { Text(aksi.label, color = if (aksi.destruktif) DarkAppColors.error else TeksPustaka,
+                                fontSize = 15.sp) },
+                            modifier = Modifier.height(48.dp),
+                            onClick = {
+                                showMenu = false
+                                aksi.onClick()
+                            }
+                        )
                     }
                 }
             }
@@ -288,105 +153,53 @@ fun PlaylistTopBar(
     }
 }
 
-/**
- * Sampul playlist lokal cerdas:
- * 1. Jika ada sampul kustom, tampilkan foto kustom dengan ContentScale.Crop dan Alignment.TopCenter.
- * 2. Jika tidak ada dan playlist kosong, tampilkan blok warna SurfaceHigh dengan ikon AppIcons.Library.
- * 3. Jika hanya 1 lagu, tampilkan sampul lagu pertama penuh.
- * 4. Jika 2–3 lagu, susun kolase 2x2 yang rapi tanpa crash.
- * 5. Jika 4+ lagu, kolase 2x2 dari 4 lagu pertama yang berbeda.
- */
+/** Kolase detail menggunakan empat petak tetap; kartu Pustaka mempertahankan susunan lamanya. */
 @Composable
 fun PlaylistCollageCover(
     coverUri: String?,
     songs: List<Song>,
     modifier: Modifier = Modifier,
     jarak: Dp = 0.dp,
-    warnaKosong: Color? = null
+    warnaKosong: Color? = null,
+    gayaDetail: Boolean = false
 ) {
+    val bentuk = RoundedCornerShape(0.dp)
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(warnaKosong ?: SurfaceHigh),
+        modifier.fillMaxSize().background(if (gayaDetail) GarisPustaka else warnaKosong ?: SurfaceHigh),
         contentAlignment = Alignment.Center
     ) {
         when {
-            // 1. Sampul kustom pengguna
-            !coverUri.isNullOrBlank() -> {
-                AsyncImage(
-                    model = File(coverUri),
-                    contentDescription = "Sampul daftar putar",
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.TopCenter,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            // 2. Playlist kosong
-            songs.isEmpty() && warnaKosong != null -> Unit
+            !coverUri.isNullOrBlank() -> AsyncImage(
+                model = File(coverUri),
+                contentDescription = "Sampul daftar putar",
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize()
+            )
             songs.isEmpty() -> {
-                Icon(
-                    imageVector = AppIcons.Library,
-                    contentDescription = "Daftar putar kosong",
-                    tint = TextMuted,
-                    modifier = Modifier.size(72.dp)
-                )
-            }
-            // 3. Hanya 1 lagu
-            songs.size == 1 -> {
-                AlbumArt(
-                    song = songs[0],
-                    shape = RoundedCornerShape(0.dp),
-                    modifier = Modifier.fillMaxSize(),
-                    sizeDp = 260.dp,
-                    fallbackColor = warnaKosong ?: songs[0].coverColor
-                )
-            }
-            // 4. Kolase 2x2 untuk 2, 3, atau 4+ lagu
-            else -> {
-                val slots = when (songs.size) {
-                    2 -> listOf(songs[0], songs[1], songs[0], songs[1])
-                    3 -> listOf(songs[0], songs[1], songs[2], songs[0])
-                    else -> songs.take(4)
+                if (!gayaDetail && warnaKosong == null) {
+                    Icon(AppIcons.Library, "Daftar putar kosong", Modifier.size(72.dp), tint = TextMuted)
                 }
-                Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(jarak)) {
-                    Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(jarak)) {
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            AlbumArt(
-                                song = slots[0],
-                                fallbackColor = warnaKosong ?: slots[0].coverColor,
-                                shape = RoundedCornerShape(0.dp),
-                                modifier = Modifier.fillMaxSize(),
-                                sizeDp = 130.dp
-                            )
-                        }
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            AlbumArt(
-                                song = slots[1],
-                                fallbackColor = warnaKosong ?: slots[1].coverColor,
-                                shape = RoundedCornerShape(0.dp),
-                                modifier = Modifier.fillMaxSize(),
-                                sizeDp = 130.dp
-                            )
-                        }
-                    }
-                    Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(jarak)) {
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            AlbumArt(
-                                song = slots[2],
-                                fallbackColor = warnaKosong ?: slots[2].coverColor,
-                                shape = RoundedCornerShape(0.dp),
-                                modifier = Modifier.fillMaxSize(),
-                                sizeDp = 130.dp
-                            )
-                        }
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            AlbumArt(
-                                song = slots[3],
-                                fallbackColor = warnaKosong ?: slots[3].coverColor,
-                                shape = RoundedCornerShape(0.dp),
-                                modifier = Modifier.fillMaxSize(),
-                                sizeDp = 130.dp
-                            )
+            }
+            !gayaDetail && songs.size == 1 -> {
+                val lagu = songs.first()
+                AlbumArt(lagu, Modifier.fillMaxSize(), bentuk, 260.dp,
+                    fallbackColor = warnaKosong ?: lagu.coverColor)
+            }
+            else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(jarak)) {
+                repeat(2) { baris ->
+                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(jarak)) {
+                        repeat(2) { kolom ->
+                            val petak = baris * 2 + kolom
+                            val lagu = if (gayaDetail) songs.getOrNull(petak) else songs[petak % songs.size]
+                            val ukuran = Modifier.weight(1f).fillMaxHeight()
+                            val abuPetak = if ((baris + kolom) % 2 == 0) GarisPustaka else AbuSampulCari
+                            if (lagu == null) {
+                                Box(ukuran.background(abuPetak))
+                            } else {
+                                val fallback = if (gayaDetail) abuPetak else warnaKosong ?: lagu.coverColor
+                                AlbumArt(lagu, ukuran, bentuk, 130.dp, fallbackColor = fallback)
+                            }
                         }
                     }
                 }

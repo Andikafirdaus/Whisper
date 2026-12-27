@@ -38,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,6 +46,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.whisper.data.model.Song
 import com.example.whisper.ui.components.LocalTinggiDok
+import com.example.whisper.ui.components.IkonDetail
+import com.example.whisper.ui.components.PesanDetail
 import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.components.ThumbnailArt
 import com.example.whisper.ui.theme.Accent
@@ -55,8 +56,6 @@ import com.example.whisper.ui.theme.DarkAppColors
 import com.example.whisper.ui.theme.LocalAppColors
 import com.example.whisper.ui.theme.SurfaceHigh
 import com.example.whisper.ui.theme.TextMuted
-import com.example.whisper.ui.theme.TextPrimary
-import com.example.whisper.ui.theme.TextSecondary
 import com.example.whisper.utils.formatDurasi
 import com.example.whisper.viewmodels.ArtistSongsState
 import com.example.whisper.viewmodels.ArtistViewModel
@@ -95,7 +94,7 @@ fun ArtistSongsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(DarkAppColors.background)
+                .background(LatarPustaka)
         ) {
             ArtistSongsTopBar(
                 title = artistName,
@@ -118,40 +117,7 @@ fun ArtistSongsScreen(
                 }
 
                 is ArtistSongsState.Failed -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = s.pesan,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = 15.sp,
-                                color = TextSecondary
-                            ),
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(SurfaceHigh)
-                                .clickable { artistViewModel.loadAllSongs(browseId) }
-                                .padding(horizontal = 20.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Coba lagi",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Accent
-                                )
-                            )
-                        }
-                    }
+                    PesanDetail(s.pesan, onRetry = { artistViewModel.loadAllSongs(browseId) }, modifier = Modifier.fillMaxSize())
                 }
 
                 is ArtistSongsState.Ready -> {
@@ -164,7 +130,7 @@ fun ArtistSongsScreen(
                                 text = "Belum ada lagu dari artis ini",
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontSize = 15.sp,
-                                    color = TextSecondary
+                                    color = RedupPustaka
                                 )
                             )
                         }
@@ -191,7 +157,7 @@ fun ArtistSongsScreen(
                                             style = MaterialTheme.typography.titleMedium.copy(
                                                 fontSize = 16.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = TextPrimary
+                                                color = TeksPustaka
                                             )
                                         )
                                         Text(
@@ -222,7 +188,7 @@ fun ArtistSongsScreen(
                                             Icon(
                                                 imageVector = AppIcons.Shuffle,
                                                 contentDescription = "Acak semua",
-                                                tint = TextPrimary,
+                                                tint = TeksPustaka,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
@@ -263,7 +229,8 @@ fun ArtistSongsScreen(
                                         thumbnailUrl = song.thumbnailUrl,
                                         contentDescription = "Sampul ${song.title}",
                                         modifier = Modifier.size(52.dp),
-                                        shape = RoundedCornerShape(10.dp)
+                                        shape = RoundedCornerShape(10.dp),
+                                        fallbackColor = GarisPustaka
                                     )
                                     Spacer(modifier = Modifier.width(14.dp))
                                     Column(modifier = Modifier.weight(1f)) {
@@ -272,7 +239,7 @@ fun ArtistSongsScreen(
                                             style = MaterialTheme.typography.bodyMedium.copy(
                                                 fontSize = 15.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = TextPrimary
+                                                color = TeksPustaka
                                             ),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -283,7 +250,7 @@ fun ArtistSongsScreen(
                                                 text = song.album,
                                                 style = MaterialTheme.typography.bodySmall.copy(
                                                     fontSize = 13.sp,
-                                                    color = TextSecondary
+                                                    color = RedupPustaka
                                                 ),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -307,7 +274,7 @@ fun ArtistSongsScreen(
                                         Icon(
                                             imageVector = AppIcons.MoreVert,
                                             contentDescription = "Menu aksi lagu ${song.title}",
-                                            tint = TextSecondary,
+                                            tint = RedupPustaka,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -330,7 +297,7 @@ private fun ArtistSongsTopBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(DarkAppColors.background)
+            .background(LatarPustaka)
             .padding(top = statusBarHeight)
             .height(56.dp)
     ) {
@@ -348,9 +315,9 @@ private fun ArtistSongsTopBar(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = AppIcons.ArrowBack,
+                    imageVector = IkonDetail.Kembali,
                     contentDescription = "Kembali",
-                    tint = TextPrimary,
+                    tint = TeksPustaka,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -359,7 +326,7 @@ private fun ArtistSongsTopBar(
                 text = title,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary,
+                color = TeksPustaka,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)

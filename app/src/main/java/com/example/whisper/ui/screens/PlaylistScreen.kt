@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +29,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -58,25 +58,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.whisper.data.local.Playlist
 import com.example.whisper.data.local.getSongKey
 import com.example.whisper.data.model.Song
 import com.example.whisper.ui.components.LocalTinggiDok
+import com.example.whisper.ui.theme.DarkAppColors
+import com.example.whisper.ui.components.AksiMenuDetail
+import com.example.whisper.ui.components.BarisLaguDetail
+import com.example.whisper.ui.components.GayaBarisDetail
+import com.example.whisper.ui.components.IkonDetail
+import com.example.whisper.ui.components.OpsiLaguDetail
+import com.example.whisper.ui.components.TombolKapsulDetail
 import com.example.whisper.ui.components.AlbumArt
-import com.example.whisper.ui.components.AppIcons
 import com.example.whisper.ui.components.PlaylistActionButtons
 import com.example.whisper.ui.components.PlaylistCollageCover
 import com.example.whisper.ui.components.PlaylistHeroCover
 import com.example.whisper.ui.components.PlaylistTopBar
-import com.example.whisper.ui.theme.Accent
-import com.example.whisper.ui.theme.Background
-import com.example.whisper.ui.theme.Border
-import com.example.whisper.ui.theme.Surface
-import com.example.whisper.ui.theme.TextMuted
-import com.example.whisper.ui.theme.TextPrimary
-import com.example.whisper.ui.theme.TextSecondary
-import com.example.whisper.utils.formatDurasi
 import com.example.whisper.viewmodels.PlayerViewModel
 import com.example.whisper.viewmodels.PlaylistViewModel
 import com.example.whisper.viewmodels.RekomendasiPlaylistStatus
@@ -162,21 +161,14 @@ fun PlaylistScreen(
         }
     }
 
-    // Baris info playlist lokal: “N lagu • durasi total”
-    val totalDurMs = songs.sumOf { it.durationMs }
-    val infoText = buildString {
-        append("${songs.size} lagu")
-        if (songs.isNotEmpty() && totalDurMs > 0L) {
-            append(" • ${formatDurasi(totalDurMs)}")
-        }
-    }
+    val infoText = ringkasanDaftarPutar(songs.size, songs.sumOf { it.durationMs })
 
     val playlistTitle = playlist?.name ?: "Daftar Putar"
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Background)
+            .background(LatarPustaka)
     ) {
         // ── Konten Daftar Lagu dengan Header Bergaya Album ──────────────────
         LazyColumn(
@@ -188,17 +180,15 @@ fun PlaylistScreen(
         ) {
             // ── Item 1: Sampul Full-Width Bergaya Album ──
             item(key = "header_hero") {
-                val scrollOffset = if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset else 1000
-
                 PlaylistHeroCover(
                     title = playlistTitle,
                     info = infoText,
-                    scrollOffset = scrollOffset,
                     cover = {
                         PlaylistCollageCover(
                             coverUri = playlist?.coverUri,
                             songs = songs,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            gayaDetail = true
                         )
                     }
                 )
@@ -230,7 +220,7 @@ fun PlaylistScreen(
                         Text(
                             text = "Daftar putar ini masih kosong",
                             fontSize = 14.sp,
-                            color = TextMuted
+                            color = RedupPustaka
                         )
                     }
                 }
@@ -250,7 +240,6 @@ fun PlaylistScreen(
                             onOpenAddToPlaylist = { onOpenAddToPlaylist(song) }
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
                 }
             }
 
@@ -325,111 +314,95 @@ fun PlaylistScreen(
             title = playlistTitle,
             isCollapsed = isCollapsed,
             onBack = onBack,
-            menuContent = {
-                DropdownMenuItem(
-                    text = { Text("Ganti sampul", color = TextPrimary) },
-                    onClick = {
-                        coverPicker.launch("image/*")
-                    }
-                )
+            menuActions = buildList {
+                add(AksiMenuDetail("Ganti sampul") { coverPicker.launch("image/*") })
                 if (adaSampulCustom) {
-                    DropdownMenuItem(
-                        text = { Text("Hapus sampul", color = TextPrimary) },
-                        onClick = {
-                            playlistViewModel.hapusSampul(playlistId)
-                            playlist = playlist?.copy(coverUri = null)
-                        }
-                    )
+                    add(AksiMenuDetail("Hapus sampul") {
+                        playlistViewModel.hapusSampul(playlistId)
+                        playlist = playlist?.copy(coverUri = null)
+                    })
                 }
-                DropdownMenuItem(
-                    text = { Text("Ganti nama", color = TextPrimary) },
-                    onClick = {
-                        newName = playlist?.name.orEmpty()
-                        showRenameDialog = true
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Hapus daftar putar", color = Accent) },
-                    onClick = {
-                        showDeleteDialog = true
-                    }
-                )
+                add(AksiMenuDetail("Ganti nama") {
+                    newName = playlist?.name.orEmpty()
+                    showRenameDialog = true
+                })
+                add(AksiMenuDetail("Hapus daftar putar", destruktif = true) { showDeleteDialog = true })
             }
         )
     }
 
-    // Dialog Ganti Nama
     if (showRenameDialog && playlist != null) {
-        AlertDialog(
-            onDismissRequest = { showRenameDialog = false },
-            title = { Text("Ganti nama daftar putar", color = TextPrimary) },
-            text = {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        focusedBorderColor = Accent,
-                        unfocusedBorderColor = Border
-                    )
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val trimmed = newName.trim()
-                        if (trimmed.isNotEmpty()) {
-                            playlist?.let {
-                                playlistViewModel.renamePlaylist(it, trimmed)
-                                playlist = it.copy(name = trimmed)
-                            }
-                            showRenameDialog = false
-                        }
+        DialogDaftarPutar("Ganti nama daftar putar", "Simpan",
+            onDismiss = { showRenameDialog = false },
+            onConfirm = {
+                val trimmed = newName.trim()
+                if (trimmed.isNotEmpty()) {
+                    playlist?.let {
+                        playlistViewModel.renamePlaylist(it, trimmed)
+                        playlist = it.copy(name = trimmed)
                     }
-                ) {
-                    Text("Simpan", color = Accent)
+                    showRenameDialog = false
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) {
-                    Text("Batal", color = TextSecondary)
-                }
-            },
-            containerColor = Surface
-        )
+            }) {
+            OutlinedTextField(
+                value = newName,
+                onValueChange = { newName = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 21.sp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = TeksPustaka,
+                    unfocusedTextColor = TeksPustaka,
+                    focusedContainerColor = LatarPustaka,
+                    unfocusedContainerColor = LatarPustaka,
+                    focusedBorderColor = GarisPustaka,
+                    unfocusedBorderColor = GarisPustaka,
+                    cursorColor = TeksPustaka
+                )
+            )
+        }
     }
 
-    // Dialog Konfirmasi Hapus
     if (showDeleteDialog && playlist != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Hapus daftar putar?", color = TextPrimary) },
-            text = {
-                Text(
-                    "Daftar putar \"${playlist?.name}\" akan dihapus secara permanen.",
-                    color = TextSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        playlist?.let { playlistViewModel.deletePlaylist(it) }
-                        showDeleteDialog = false
-                        onBack()
-                    }
-                ) {
-                    Text("Hapus", color = Accent)
+        DialogDaftarPutar("Hapus daftar putar?", "Hapus",
+            onDismiss = { showDeleteDialog = false },
+            onConfirm = {
+                playlist?.let { playlistViewModel.deletePlaylist(it) }
+                showDeleteDialog = false
+                onBack()
+            }) {
+            Text("Daftar putar \"${playlist?.name}\" akan dihapus secara permanen.",
+                color = RedupPustaka, fontSize = 14.sp, lineHeight = 21.sp)
+        }
+    }
+}
+
+@Composable
+private fun DialogDaftarPutar(
+    judul: String,
+    konfirmasi: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    isi: @Composable () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        val bentuk = RoundedCornerShape(24.dp)
+        Column(
+            Modifier.fillMaxWidth().background(KartuPustaka, bentuk).border(1.dp, GarisPustaka, bentuk)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(judul, color = TeksPustaka, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            isi()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onDismiss) {
+                    Text("Batal", color = RedupPustaka, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Batal", color = TextSecondary)
-                }
-            },
-            containerColor = Surface
-        )
+                TombolKapsulDetail(konfirmasi, onConfirm)
+            }
+        }
     }
 }
 
@@ -443,96 +416,24 @@ private fun PlaylistSongRow(
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // Sampul 52dp
-        AlbumArt(
-            song = song,
-            modifier = Modifier.size(52.dp),
-            shape = RoundedCornerShape(10.dp),
-            sizeDp = 52.dp
-        )
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (isCurrentlyPlaying) {
-                    Icon(
-                        imageVector = AppIcons.MusicNote,
-                        contentDescription = "Sedang diputar",
-                        tint = Accent,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
-                Text(
-                    text = song.title,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (isCurrentlyPlaying) Accent else TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = song.artist,
-                fontSize = 12.sp,
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        if (song.durationMs > 0L) {
-            Text(
-                text = formatDurasi(song.durationMs),
-                fontSize = 12.sp,
-                color = TextMuted,
-                modifier = Modifier.padding(end = 4.dp)
-            )
-        }
-
+    BarisLaguDetail(song, GayaBarisDetail.Lokal, onPutar = onClick, sedangDiputar = isCurrentlyPlaying) {
         Box {
-            IconButton(
-                onClick = { showMenu = true },
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    imageVector = AppIcons.MoreVert,
-                    contentDescription = "Menu aksi lagu ${song.title}",
-                    tint = TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            OpsiLaguDetail(18.dp) { showMenu = true }
 
             DropdownMenu(
                 expanded = showMenu,
                 onDismissRequest = { showMenu = false },
-                modifier = Modifier.background(Surface)
+                containerColor = KartuPustaka
             ) {
                 DropdownMenuItem(
-                    text = { Text("Tambah ke daftar putar lain", color = TextPrimary) },
+                    text = { Text("Tambah ke daftar putar lain", color = TeksPustaka) },
                     onClick = {
                         showMenu = false
                         onOpenAddToPlaylist()
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Hapus dari daftar putar ini", color = Accent) },
+                    text = { Text("Hapus dari daftar putar ini", color = DarkAppColors.error) },
                     onClick = {
                         showMenu = false
                         onRemove()
@@ -563,7 +464,7 @@ private fun RekomendasiHeader(
                 text = "Rekomendasi",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary,
+                color = TeksPustaka,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -571,7 +472,7 @@ private fun RekomendasiHeader(
             if (isLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
-                    color = Accent,
+                    color = TeksPustaka,
                     strokeWidth = 2.dp
                 )
             } else {
@@ -579,7 +480,7 @@ private fun RekomendasiHeader(
                     text = "Muat rekomendasi lain",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Accent,
+                    color = TeksPustaka,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onRefresh() }
@@ -592,7 +493,7 @@ private fun RekomendasiHeader(
             Text(
                 text = pesan,
                 fontSize = 12.sp,
-                color = TextSecondary,
+                color = RedupPustaka,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -611,7 +512,7 @@ private fun RekomendasiSongRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(Surface)
+            .background(KartuPustaka)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -620,7 +521,8 @@ private fun RekomendasiSongRow(
             song = song,
             modifier = Modifier.size(46.dp),
             shape = RoundedCornerShape(8.dp),
-            sizeDp = 46.dp
+            sizeDp = 46.dp,
+            fallbackColor = GarisPustaka
         )
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -630,7 +532,7 @@ private fun RekomendasiSongRow(
                 text = song.title,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
-                color = TextPrimary,
+                color = TeksPustaka,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -638,7 +540,7 @@ private fun RekomendasiSongRow(
             Text(
                 text = song.artist,
                 fontSize = 12.sp,
-                color = TextSecondary,
+                color = RedupPustaka,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -650,19 +552,19 @@ private fun RekomendasiSongRow(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = AppIcons.Check,
+                    imageVector = IkonDetail.Centang,
                     contentDescription = "Sudah ditambahkan ke daftar putar",
-                    tint = Accent,
-                    modifier = Modifier.size(22.dp)
+                    tint = HijauStatusOnline,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         } else {
             IconButton(onClick = onAdd, modifier = Modifier.size(40.dp)) {
                 Icon(
-                    imageVector = AppIcons.Add,
+                    imageVector = IkonDetail.Tambah,
                     contentDescription = "Tambahkan ke daftar putar",
-                    tint = Accent,
-                    modifier = Modifier.size(22.dp)
+                    tint = TeksPustaka,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }

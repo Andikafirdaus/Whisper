@@ -41,6 +41,8 @@ internal val GarisBersama = Color(0xFF2C2C32)
 internal val TeksBersama = Color(0xFFF5F5F7)
 internal val RedupBersama = Color(0xFFA1A1A9)
 
+internal val HijauStatusOnline = Color(0xFF34C759)
+
 @Composable
 internal fun KartuBersama(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(16.dp), content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(20.dp)
@@ -71,7 +73,7 @@ internal fun AvatarBersama(nama: String, foto: String? = null, ukuran: Dp = 44.d
             }
         }
         if (online != null) {
-            val warna = if (online) Color(0xFF34C759) else Color(0xFF6B6B73)
+            val warna = if (online) HijauStatusOnline else Color(0xFF6B6B73)
             Box(Modifier.align(Alignment.BottomEnd).size(12.dp).background(warna, CircleShape)
                 .border(2.dp, KartuBersama, CircleShape))
         }

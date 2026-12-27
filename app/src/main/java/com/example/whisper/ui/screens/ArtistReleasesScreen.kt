@@ -40,14 +40,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.whisper.data.model.AlbumSearchResult
 import com.example.whisper.ui.components.LocalTinggiDok
-import com.example.whisper.ui.components.AppIcons
+import com.example.whisper.ui.components.IkonDetail
+import com.example.whisper.ui.components.PesanDetail
 import com.example.whisper.ui.components.ThumbnailArt
 import com.example.whisper.ui.theme.Accent
-import com.example.whisper.ui.theme.Background
-import com.example.whisper.ui.theme.SurfaceHigh
 import com.example.whisper.ui.theme.TextMuted
-import com.example.whisper.ui.theme.TextPrimary
-import com.example.whisper.ui.theme.TextSecondary
 import com.example.whisper.viewmodels.ArtistReleasesState
 import com.example.whisper.viewmodels.ArtistViewModel
 
@@ -77,7 +74,7 @@ fun ArtistReleasesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Background)
+            .background(LatarPustaka)
             .statusBarsPadding()
     ) {
         // Top Bar
@@ -95,9 +92,9 @@ fun ArtistReleasesScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = AppIcons.ArrowBack,
+                    imageVector = IkonDetail.Kembali,
                     contentDescription = "Kembali",
-                    tint = TextPrimary,
+                    tint = TeksPustaka,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -112,7 +109,7 @@ fun ArtistReleasesScreen(
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        color = TeksPustaka
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -122,7 +119,7 @@ fun ArtistReleasesScreen(
                         text = artistName,
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontSize = 13.sp,
-                            color = TextSecondary
+                            color = RedupPustaka
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -147,41 +144,7 @@ fun ArtistReleasesScreen(
             }
 
             is ArtistReleasesState.Failed -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = s.pesan,
-                            style = MaterialTheme.typography.bodyMedium.copy(color = TextMuted)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(SurfaceHigh)
-                                .clickable {
-                                    artistViewModel.loadReleases(
-                                        artistBrowseId = artistBrowseId,
-                                        isSingle = isSingle
-                                    )
-                                }
-                                .padding(horizontal = 20.dp, vertical = 10.dp)
-                        ) {
-                            Text(
-                                text = "Coba lagi",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Accent
-                                )
-                            )
-                        }
-                    }
-                }
+                PesanDetail(s.pesan, onRetry = { artistViewModel.loadReleases(artistBrowseId = artistBrowseId, isSingle = isSingle) }, modifier = Modifier.fillMaxSize())
             }
 
             is ArtistReleasesState.Ready -> {
@@ -240,7 +203,8 @@ private fun ReleaseGridItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp)),
-            shape = RoundedCornerShape(12.dp)
+            shape = RoundedCornerShape(12.dp),
+            fallbackColor = GarisPustaka
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
@@ -248,7 +212,7 @@ private fun ReleaseGridItem(
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
+                color = TeksPustaka
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -258,8 +222,8 @@ private fun ReleaseGridItem(
             Text(
                 text = release.year,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
-                    color = TextSecondary
+                    fontSize = 13.sp,
+                    color = RedupPustaka
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

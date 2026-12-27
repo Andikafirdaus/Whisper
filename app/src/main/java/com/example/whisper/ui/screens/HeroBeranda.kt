@@ -30,7 +30,7 @@ import com.example.whisper.ui.components.IkonCari
 
 internal data class HeroPage(val label: String, val song: Song)
 
-private val TeksSampulHero = Color(0xFFD0D0D6)
+internal val TeksSampulHero = Color(0xFFD0D0D6)
 private val TitikHeroNonaktif = Color(0xFF6B6B73)
 
 @Composable
