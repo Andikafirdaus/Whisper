@@ -85,7 +85,7 @@ object NeteaseApi {
         try {
             val candidates = search(cleanedTitle, primaryArtist, wantedSeconds)
             if (candidates.isEmpty()) {
-                Log.d(TAG, "Tidak ada kandidat yang cocok untuk '$cleanedTitle' / '$primaryArtist'")
+                Log.d(TAG, "Tidak ada kandidat yang cocok untuk '[disamarkan]' / '[disamarkan]'")
                 return@withContext NeteaseResult.NotFound
             }
 
@@ -94,17 +94,17 @@ object NeteaseApi {
                 try {
                     val lrc = fetchLrc(candidate.id)
                     if (lrc != null) {
-                        Log.d(TAG, "Lirik tersinkron dipilih: id=${candidate.id}, '${candidate.name}', selisih=${candidate.diff}s")
+                        Log.d(TAG, "Lirik tersinkron dipilih: id=[disamarkan], '[disamarkan]', selisih=${candidate.diff}s")
                         return@withContext NeteaseResult.Found(NeteaseResponse(syncedLyrics = lrc))
                     }
                 } catch (e: Exception) {
-                    Log.w(TAG, "Gagal mengambil lirik id=${candidate.id}: ${e.message}")
+                    Log.w(TAG, "Gagal mengambil lirik id=[disamarkan]: ${e.javaClass.simpleName}")
                     lastError = e
                 }
             }
             if (lastError != null) NeteaseResult.Error(lastError.message) else NeteaseResult.NotFound
         } catch (e: Exception) {
-            Log.w(TAG, "NetEase gagal: ${e.message}")
+            Log.w(TAG, "NetEase gagal: ${e.javaClass.simpleName}")
             NeteaseResult.Error(e.message)
         }
     }

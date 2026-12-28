@@ -229,7 +229,7 @@ class LyricsRepository(private val context: Context) {
         try {
             lyricsDir.listFiles()?.forEach { it.delete() }
         } catch (e: Exception) {
-            Log.w(TAG, "Gagal menghapus cache lirik: ${e.message}")
+            Log.w(TAG, "Gagal menghapus cache lirik: ${e.javaClass.simpleName}")
         }
     }
 
@@ -291,7 +291,7 @@ class LyricsRepository(private val context: Context) {
                 else -> null
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Gagal membaca cache lirik berkas $key: ${e.message}")
+            Log.w(TAG, "Gagal membaca cache lirik berkas [disamarkan]: ${e.javaClass.simpleName}")
             null
         }
     }
@@ -315,7 +315,7 @@ class LyricsRepository(private val context: Context) {
             }
             file.writeText(json.toString(), Charsets.UTF_8)
         } catch (e: Exception) {
-            Log.w(TAG, "Gagal menulis cache lirik berkas $key: ${e.message}")
+            Log.w(TAG, "Gagal menulis cache lirik berkas [disamarkan]: ${e.javaClass.simpleName}")
         }
     }
 }

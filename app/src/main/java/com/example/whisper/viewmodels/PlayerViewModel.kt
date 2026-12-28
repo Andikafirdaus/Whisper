@@ -361,7 +361,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         action(controller)
                     }
                 } catch (e: Exception) {
-                    Log.e("MusikPlayer", "Gagal menginisialisasi MediaController: ${e.message}", e)
+                    Log.e("MusikPlayer", "Gagal menginisialisasi MediaController: ${e.javaClass.simpleName}")
                 }
             },
             ContextCompat.getMainExecutor(application)
@@ -502,7 +502,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             if (listened >= threshold) {
                                 historyRecordedForCurrent = true
                                 val songToRecord = updatedSong ?: currentSong
-                                Log.d("MusikPlayer", "riwayat tersimpan songKey=$songKey")
+                                Log.d("MusikPlayer", "riwayat: ambang putar tercapai")
                                 viewModelScope.launch(Dispatchers.IO) {
                                     historyRepository.addHistory(songToRecord)
                                 }
@@ -590,7 +590,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w("MusikPlayer", "Gagal menghapus lyrics_cache untuk $idLama", e)
+                    Log.w("MusikPlayer", "Gagal menghapus lyrics_cache untuk [disamarkan]" + " (${e.javaClass.simpleName})")
                 }
                 AutoMixAnalysisSpike.hapusProfil(getApplication(), idLama)
                 YouTubeStreamResolver.invalidate(idLama)
@@ -616,7 +616,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         historyTrackSongId = null
         historyRecordedForCurrent = false
 
-        Log.d("MusikPlayer", "putar() videoId=${song.videoId ?: song.id} idx=$initialIndex gen=$currentGen sumber=${queueSource.name}")
+        Log.d("MusikPlayer", "putar() videoId=[disamarkan] idx=$initialIndex gen=$currentGen sumber=${queueSource.name}")
 
         val mediaItems = playableSongs.mapIndexed { index, item ->
             createMediaItem(item, pakaiAsli && index == initialIndex)
@@ -733,7 +733,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
             } catch (e: Exception) {
-                Log.w("MusikPlayer", "Gagal memuat auto radio untuk videoId=$seedVideoId: ${e.message}")
+                Log.w("MusikPlayer", "Gagal memuat auto radio untuk videoId=$seedVideoId: ${e.javaClass.simpleName}")
             } finally {
                 isFetchingRadio = false
             }

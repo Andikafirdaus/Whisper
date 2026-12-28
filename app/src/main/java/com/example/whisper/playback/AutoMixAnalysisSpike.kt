@@ -167,10 +167,10 @@ object AutoMixAnalysisSpike {
                 profiles[nextVideoId] = it
                 profileSummaries[nextVideoId] = it.toSummary()
                 failedAnalysisIds.remove(nextVideoId)
-                Log.d(TAG, "$LOG_PREFIX cache ada $nextVideoId")
+                Log.d(TAG, "$LOG_PREFIX cache ada [disamarkan]")
                 Log.d(
                     TAG,
-                    "AUTOMIX SPIKE-B profil $nextVideoId " +
+                    "AUTOMIX SPIKE-B profil [disamarkan] " +
                         "durasi=${formatTime(it.durationMs)} " +
                         "senyapAkhir=${it.trailingSilenceMs} " +
                         "outroMulai6=${formatTime(it.outroMulai6Ms)} " +
@@ -190,7 +190,7 @@ object AutoMixAnalysisSpike {
                 return
             }
         } catch (e: Throwable) {
-            Log.w(TAG, "$LOG_PREFIX cek gagal: ${e.message ?: e.javaClass.simpleName}")
+            Log.w(TAG, "$LOG_PREFIX cek gagal: ${e.javaClass.simpleName}")
         }
 
         val jobGeneration: Long
@@ -199,7 +199,7 @@ object AutoMixAnalysisSpike {
         synchronized(this) {
             // Cegah job dobel untuk videoId yang sama secara atomik.
             if (runningJob?.isActive == true && runningVideoId == nextVideoId) {
-                Log.d(TAG, "$LOG_PREFIX lewati: sudah berjalan $nextVideoId (dari $caller)")
+                Log.d(TAG, "$LOG_PREFIX lewati: sudah berjalan [disamarkan] (dari $caller)")
                 return
             }
 
@@ -213,12 +213,12 @@ object AutoMixAnalysisSpike {
                     val ditimpa = pendingRequest?.videoId
                     pendingRequest = incoming
                     if (ditimpa != null) {
-                        Log.d(TAG, "$LOG_PREFIX antri: $nextVideoId (SAAT_INI) menimpa pending $ditimpa (dari $caller)")
+                        Log.d(TAG, "$LOG_PREFIX antri: [disamarkan] (SAAT_INI) menimpa pending $ditimpa (dari $caller)")
                     } else {
-                        Log.d(TAG, "$LOG_PREFIX antri: $nextVideoId menunggu $runningVideoId (dari $caller)")
+                        Log.d(TAG, "$LOG_PREFIX antri: [disamarkan] menunggu [disamarkan] (dari $caller)")
                     }
                 } else {
-                    Log.d(TAG, "$LOG_PREFIX ditolak: $nextVideoId menunggu, job $runningVideoId masih berjalan, antrean penuh (dari $caller)")
+                    Log.d(TAG, "$LOG_PREFIX ditolak: [disamarkan] menunggu, job [disamarkan] masih berjalan, antrean penuh (dari $caller)")
                 }
                 return
             }
@@ -277,7 +277,7 @@ object AutoMixAnalysisSpike {
                         kotlinx.coroutines.MainScope().launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
                             val settings = SettingsRepository.getInstance(context)
                             if (!settings.autoMixEnabled.value) return@launch
-                            Log.d(TAG, "$LOG_PREFIX mulai dari antrean: ${p.videoId} (prioritas=${p.priority})")
+                            Log.d(TAG, "$LOG_PREFIX mulai dari antrean: [disamarkan] (prioritas=${p.priority})")
                             AutoMixAnalysisSpike.start(
                                 context = context,
                                 nextVideoId = p.videoId,
@@ -301,13 +301,13 @@ object AutoMixAnalysisSpike {
         profileSummaries.remove(videoId)
         failedAnalysisIds.remove(videoId)
         runCatching { File(context.filesDir, "automix_analysis/$videoId.json").delete() }
-            .onFailure { Log.w(TAG, "Gagal menghapus profil Auto Mix $videoId", it) }
+            .onFailure { Log.w(TAG, "Gagal menghapus profil Auto Mix [disamarkan]" + " (${it.javaClass.simpleName})") }
         Unit
     }
 
     private fun logAnalysisFailure(error: Throwable) {
         val pesan = (error.message ?: error.javaClass.simpleName).replace('\n', ' ').replace('\r', ' ')
-        Log.w(TAG, "AUTOMIX analisis gagal alasan=$pesan")
+        Log.w(TAG, "analisis: gagal: ${error.javaClass.simpleName}")
     }
 
     fun cancel(reason: String = "transisi") {
@@ -327,7 +327,7 @@ object AutoMixAnalysisSpike {
         activeConn = null
         currentFile?.let { runCatching { it.delete() } }
         currentFile = null
-        Log.d(TAG, "$LOG_PREFIX batal: $reason id=${cancelledId ?: "?"} pending=${pendingId ?: "tidak ada"}")
+        Log.d(TAG, "$LOG_PREFIX batal: $reason id=[disamarkan] pending=[disamarkan]")
     }
 
     /**
@@ -355,7 +355,7 @@ object AutoMixAnalysisSpike {
                 (currentTrackId == null || supersededId != currentTrackId)
         }
         if (shouldCancel) {
-            Log.d(TAG, "$LOG_PREFIX batal: $reason id=$supersededId expectedNext=$expectedNextId")
+            Log.d(TAG, "$LOG_PREFIX batal: $reason id=[disamarkan] expectedNext=[disamarkan]")
             cancel(reason)
         }
     }
@@ -378,7 +378,7 @@ object AutoMixAnalysisSpike {
                     pendingRequest = null
                 }
             }
-            Log.d(TAG, "$LOG_PREFIX antri dibuang: ${p.videoId} (id basi, current=$currentTrackId next=$nextTrackId)")
+            Log.d(TAG, "$LOG_PREFIX antri dibuang: [disamarkan] (id basi, current=[disamarkan] next=[disamarkan])")
         }
     }
 
@@ -394,7 +394,7 @@ object AutoMixAnalysisSpike {
 
         // BUGFIX FIX12: generation guard awal.
         if (!ensureActive(ctx)) {
-            Log.d(TAG, "$LOG_PREFIX batal: basi di awal id=$nextVideoId")
+            Log.d(TAG, "$LOG_PREFIX batal: basi di awal id=[disamarkan]")
             return
         }
 
@@ -402,23 +402,23 @@ object AutoMixAnalysisSpike {
             YouTubeStreamResolver.getCached(nextVideoId)
                 ?: runCatching { YouTubeStreamResolver.resolve(nextVideoId) }.getOrNull()
                 ?: run {
-                    Log.d(TAG, "$LOG_PREFIX resolver tidak tersedia untuk $nextVideoId")
+                    Log.d(TAG, "$LOG_PREFIX resolver tidak tersedia untuk [disamarkan]")
                     return
                 }
         } catch (e: Throwable) {
-            Log.w(TAG, "$LOG_PREFIX resolver gagal: ${e.message ?: e.javaClass.simpleName}")
+            Log.w(TAG, "$LOG_PREFIX resolver gagal: ${e.javaClass.simpleName}")
             return
         }
 
         // BUGFIX FIX12: generation guard setelah resolve.
         if (!ensureActive(ctx)) {
-            Log.d(TAG, "$LOG_PREFIX batal: basi di resolve id=$nextVideoId")
+            Log.d(TAG, "$LOG_PREFIX batal: basi di resolve id=[disamarkan]")
             return
         }
 
         Log.d(
             TAG,
-            "$LOG_PREFIX mulai $nextVideoId itag=${resolved.itag} client=${resolved.clientName} dari=$caller"
+            "$LOG_PREFIX mulai [disamarkan] itag=${resolved.itag} client=${resolved.clientName} dari=$caller"
         )
 
         cancelled = false
@@ -426,7 +426,7 @@ object AutoMixAnalysisSpike {
         currentFile = file
         val dl = downloadWithProgress(resolved, file, ctx)
         if (dl == null) {
-            Log.d(TAG, "$LOG_PREFIX unduh gagal/throttle untuk $nextVideoId, berhenti")
+            Log.d(TAG, "$LOG_PREFIX unduh gagal/throttle untuk [disamarkan], berhenti")
             return
         }
         val bytes = dl.first
@@ -435,7 +435,7 @@ object AutoMixAnalysisSpike {
         Log.d(TAG, "$LOG_PREFIX unduh selesai bytes=$bytes ms=$ms kbps=${"%.0f".format(kbps)}")
 
         if (cancelled) {
-            Log.d(TAG, "$LOG_PREFIX batal: $cancelReason id=$nextVideoId")
+            Log.d(TAG, "$LOG_PREFIX batal: $cancelReason id=[disamarkan]")
             ctx.conn?.let { runCatching { it.disconnect() } }
             ctx.conn = null
             synchronized(this) {
@@ -445,7 +445,7 @@ object AutoMixAnalysisSpike {
         }
         // BUGFIX FIX12: generation guard sebelum decode.
         if (!ensureActive(ctx)) {
-            Log.d(TAG, "$LOG_PREFIX batal: basi di decode id=$nextVideoId")
+            Log.d(TAG, "$LOG_PREFIX batal: basi di decode id=[disamarkan]")
             return
         }
         // Diagnostik: ukuran di disk vs bytes unduh harus sama.
@@ -459,22 +459,22 @@ object AutoMixAnalysisSpike {
         if (dec == null) {
             // BUGFIX FIX2: bedakan pembatalan biasa vs kegagalan decode.
             if (cancelled || !ensureActive(ctx)) {
-                Log.d(TAG, "$LOG_PREFIX decode dibatalkan id=$nextVideoId")
+                Log.d(TAG, "$LOG_PREFIX decode dibatalkan id=[disamarkan]")
             } else {
-                Log.d(TAG, "$LOG_PREFIX decode gagal untuk $nextVideoId")
+                Log.d(TAG, "$LOG_PREFIX decode gagal untuk [disamarkan]")
             }
             return
         }
         // BUGFIX FIX12: generation guard sebelum analisis ketukan & simpan cache.
         if (!ensureActive(ctx)) {
-            Log.d(TAG, "$LOG_PREFIX batal: basi di simpan cache id=$nextVideoId")
+            Log.d(TAG, "$LOG_PREFIX batal: basi di simpan cache id=[disamarkan]")
             return
         }
         // SPIKE-C2/C3: analisis ketukan + kisi dijalankan SEBELUM profil ditulis ke cache.
         val beatProfile: BeatProfile? = analyzeBeatSection(context, ctx, dec, nextVideoId)
 
         if (!ensureActive(ctx)) {
-            Log.d(TAG, "$LOG_PREFIX batal: basi di simpan cache id=$nextVideoId")
+            Log.d(TAG, "$LOG_PREFIX batal: basi di simpan cache id=[disamarkan]")
             return
         }
         if (SPIKE_B_ENABLED && dec.curveDb.isNotEmpty()) {
@@ -509,7 +509,7 @@ object AutoMixAnalysisSpike {
                 val bpmLabel = tResult.bpm?.let { "%.1f".format(it) } ?: "null"
                 Log.d(
                     TAG,
-                    "AUTOMIX SPIKE-C tempo $nextVideoId " +
+                    "AUTOMIX SPIKE-C tempo [disamarkan] " +
                         "bpm=$bpmLabel keyakinan=${"%.3f".format(tResult.confidence)} " +
                         "hop=${"%.3f".format(hopSeconds)} data=${"%.1f".format(dataSeconds)}"
                 )
@@ -517,10 +517,10 @@ object AutoMixAnalysisSpike {
                 val peakLabel = if (peaks.isEmpty()) "kosong" else peaks.joinToString(" ") {
                     "${"%.1f".format(it.bpm)}:${"%.3f".format(it.normStrength)}"
                 }
-                Log.d(TAG, "AUTOMIX SPIKE-C puncak $nextVideoId $peakLabel")
+                Log.d(TAG, "AUTOMIX SPIKE-C puncak [disamarkan] $peakLabel")
             }
         } catch (e: Throwable) {
-            Log.w(TAG, "AUTOMIX SPIKE-C tempo gagal: ${e.message ?: e.javaClass.simpleName}")
+            Log.w(TAG, "AUTOMIX SPIKE-C tempo gagal: ${e.javaClass.simpleName}")
         }
 
         runCatching { file.delete() }
@@ -591,7 +591,7 @@ object AutoMixAnalysisSpike {
         while (!cancelled) {
             // BUGFIX FIX12: generation guard di tiap iterasi loop unduh.
             if (!ensureActive(ctx)) {
-                Log.d(TAG, "$LOG_PREFIX batal: basi di unduh potongan=$partIndex id=${ctx.videoId}")
+                Log.d(TAG, "$LOG_PREFIX batal: basi di unduh potongan=$partIndex id=[disamarkan]")
                 break
             }
             val chunkStartMs = System.currentTimeMillis()
@@ -608,7 +608,7 @@ object AutoMixAnalysisSpike {
             partIndex++
             if (n < RANGE_CHUNK_BYTES) break
         }
-        if (cancelled) Log.d(TAG, "$LOG_PREFIX unduh dibatalkan (batal: $cancelReason) id=${ctx.videoId}")
+        if (cancelled) Log.d(TAG, "$LOG_PREFIX unduh dibatalkan (batal: $cancelReason) id=[disamarkan]")
         return total
     }
 
@@ -717,7 +717,7 @@ object AutoMixAnalysisSpike {
                 }
             }
         } catch (e: Throwable) {
-            Log.w(TAG, "$LOG_PREFIX kurva RMS gagal: ${e.message ?: e.javaClass.simpleName}")
+            Log.w(TAG, "$LOG_PREFIX kurva RMS gagal: ${e.javaClass.simpleName}")
         }
     }
 
@@ -787,7 +787,7 @@ object AutoMixAnalysisSpike {
             extractor = MediaExtractor()
             runCatching { extractor!!.setDataSource(file.absolutePath) }
                 .onFailure {
-                    Log.d(TAG, "$LOG_PREFIX tahap setDataSource gagal: ${it.message ?: it.javaClass.simpleName}")
+                    Log.d(TAG, "$LOG_PREFIX tahap setDataSource gagal: ${it.javaClass.simpleName}")
                     return null
                 }
             lastStage = "setDataSource"
@@ -834,7 +834,7 @@ object AutoMixAnalysisSpike {
                 codec!!.configure(codecFormat, null, null, 0)
                 codec.start()
             }.onFailure {
-                Log.d(TAG, "$LOG_PREFIX tahap configure codec gagal: ${it.message ?: it.javaClass.simpleName}")
+                Log.d(TAG, "$LOG_PREFIX tahap configure codec gagal: ${it.javaClass.simpleName}")
                 return null
             }
             lastStage = "configure codec"
@@ -857,7 +857,7 @@ object AutoMixAnalysisSpike {
                 // BUGFIX FIX12: generation guard tiap 100 buffer decode.
                 bufferCount++
                 if (bufferCount % 100L == 0L && !ensureActive(ctx)) {
-                    Log.d(TAG, "$LOG_PREFIX batal: basi di decode buffer=$bufferCount id=${ctx.videoId}")
+                    Log.d(TAG, "$LOG_PREFIX batal: basi di decode buffer=$bufferCount id=[disamarkan]")
                     break
                 }
                 if (!inputDone && !eos) {
@@ -951,14 +951,14 @@ object AutoMixAnalysisSpike {
                                             }
                                         } catch (e: Throwable) {
                                             melUnsupported = true
-                                            Log.w(TAG, "AUTOMIX SPIKE-C2 mel chunk gagal: ${e.message ?: e.javaClass.simpleName}")
+                                            Log.w(TAG, "AUTOMIX SPIKE-C2 mel chunk gagal: ${e.javaClass.simpleName}")
                                         } finally {
                                             melNano += System.nanoTime() - tMel0
                                         }
                                     }
                                 }
                             } catch (e: Throwable) {
-                                Log.w(TAG, "$LOG_PREFIX SPIKE-C tempo mono-mix gagal: ${e.message ?: e.javaClass.simpleName}")
+                                Log.w(TAG, "$LOG_PREFIX SPIKE-C tempo mono-mix gagal: ${e.javaClass.simpleName}")
                             }
                             frames += size / (bytesPerPcmSample * channels.coerceAtLeast(1))
                         }
@@ -1000,7 +1000,7 @@ object AutoMixAnalysisSpike {
                     melFrames = streamingLogMel!!.frames()
                     melNumFrames = melFrames.size / LogMelSpectrogram.N_MELS
                 } catch (e: Throwable) {
-                    Log.w(TAG, "AUTOMIX SPIKE-C2 mel finish gagal: ${e.message ?: e.javaClass.simpleName}")
+                    Log.w(TAG, "AUTOMIX SPIKE-C2 mel finish gagal: ${e.javaClass.simpleName}")
                     melFrames = FloatArray(0)
                     melNumFrames = 0
                 } finally {
@@ -1026,7 +1026,7 @@ object AutoMixAnalysisSpike {
                 audioPeak = audioPeak
             )
         } catch (e: Throwable) {
-            Log.w(TAG, "$LOG_PREFIX decode error (tahapTerakhir=$lastStage): ${e.message ?: e.javaClass.simpleName}", e)
+            Log.w(TAG, "$LOG_PREFIX decode error (tahapTerakhir=$lastStage): ${e.javaClass.simpleName}")
             null
         } finally {
             // SATU-SATUNYA tempat release codec: di blok finally terluar,
@@ -1205,8 +1205,8 @@ object AutoMixAnalysisSpike {
     private fun logProfile(p: AnalysisProfile) {
         val ref = p.smoothDbX10.maxOrNull()?.div(10f) ?: -90f
         val curve = p.smoothDbX10.filterIndexed { i, _ -> i % 20 == 0 }.joinToString("") { v -> when { v / 10f >= ref - 3 -> "#"; v / 10f >= ref - 6 -> "="; v / 10f >= ref - 12 -> "-"; v / 10f >= ref - 24 -> "."; else -> "_" } }
-        Log.d(TAG, "AUTOMIX SPIKE-B ${p.videoId} durasi=${formatTime(p.durationMs)} ref=${"%.1f".format(ref)} intro=${formatTime(p.introEndMs)} outroMulai=${formatTime(p.outroMulai6Ms)} outroMulai6=${formatTime(p.outroMulai6Ms)} outroMulai12=${formatTime(p.outroStartMs)} outroPanjang=${((p.durationMs - p.outroMulai6Ms).coerceAtLeast(0L) / 1000)} senyapAkhir=${p.trailingSilenceMs} tipe=${p.type}")
-        Log.d(TAG, "AUTOMIX SPIKE-B kurva ${p.videoId} $curve")
+        Log.d(TAG, "AUTOMIX SPIKE-B [disamarkan] durasi=${formatTime(p.durationMs)} ref=${"%.1f".format(ref)} intro=${formatTime(p.introEndMs)} outroMulai=${formatTime(p.outroMulai6Ms)} outroMulai6=${formatTime(p.outroMulai6Ms)} outroMulai12=${formatTime(p.outroStartMs)} outroPanjang=${((p.durationMs - p.outroMulai6Ms).coerceAtLeast(0L) / 1000)} senyapAkhir=${p.trailingSilenceMs} tipe=${p.type}")
+        Log.d(TAG, "AUTOMIX SPIKE-B kurva [disamarkan] $curve")
     }
 
     /**
@@ -1233,15 +1233,15 @@ object AutoMixAnalysisSpike {
                     "%.0f".format(chunk.average().toDouble())
                 }.joinToString(" ")
             }
-        Log.d(TAG, "AUTOMIX SPIKE-B dB-akhir $id $diagDbPerSec")
+        Log.d(TAG, "AUTOMIX SPIKE-B dB-akhir [disamarkan] $diagDbPerSec")
     }
 
     fun onPlaybackTick(mediaId: String, positionMs: Long) {
         if (!SPIKE_B_ENABLED) return
         val p = profiles[mediaId] ?: return
         // BUGFIX FIX2: pakai outroMulai6Ms sebagai nilai utama "outro tercapai".
-        if (positionMs >= p.introEndMs && introLogged.add(mediaId)) Log.d(TAG, "AUTOMIX SPIKE-B intro selesai $mediaId pos=${formatTime(positionMs)}")
-        if (p.outroMulai6Ms > 0 && positionMs >= p.outroMulai6Ms && outroLogged.add(mediaId)) Log.d(TAG, "AUTOMIX SPIKE-B outro tercapai $mediaId pos=${formatTime(positionMs)} sisa=${((p.durationMs - positionMs).coerceAtLeast(0L) / 1000)}")
+        if (positionMs >= p.introEndMs && introLogged.add(mediaId)) Log.d(TAG, "AUTOMIX SPIKE-B intro selesai [disamarkan] pos=${formatTime(positionMs)}")
+        if (p.outroMulai6Ms > 0 && positionMs >= p.outroMulai6Ms && outroLogged.add(mediaId)) Log.d(TAG, "AUTOMIX SPIKE-B outro tercapai [disamarkan] pos=${formatTime(positionMs)} sisa=${((p.durationMs - positionMs).coerceAtLeast(0L) / 1000)}")
     }
 
     internal fun encodeProfileJson(p: AnalysisProfile): JSONObject = JSONObject().apply {
@@ -1281,7 +1281,7 @@ object AutoMixAnalysisSpike {
     internal fun decodeProfileJson(videoId: String, o: JSONObject): AnalysisProfile? {
         val result = decodeProfileJsonForTest(videoId, o)
         if (result == null) {
-            Log.d(TAG, "AUTOMIX SPIKE-B cache lama dibuang id=$videoId v=${o.optInt("v", 0)}")
+            Log.d(TAG, "AUTOMIX SPIKE-B cache lama dibuang id=[disamarkan] v=${o.optInt("v", 0)}")
         }
         return result
     }
@@ -1326,7 +1326,7 @@ object AutoMixAnalysisSpike {
         }
         released[0] = true
         val stack = Throwable().stackTrace.take(6).joinToString("\n") { "  at ${it}" }
-        Log.d(TAG, "$LOG_PREFIX release codec alasan=$why\n$stack")
+        Log.d(TAG, "$LOG_PREFIX release codec alasan=$why\n[disamarkan]")
         runCatching { codec.stop() }
         runCatching { codec.release() }
     }
@@ -1356,17 +1356,17 @@ object AutoMixAnalysisSpike {
             val bpmLabel = tempo.bpm?.let { "%.2f".format(java.util.Locale.US, it) } ?: "null"
             val awalLabel = if (mergedTimes.isNotEmpty()) "%.2f".format(java.util.Locale.US, mergedTimes.first()) else "null"
             val akhirLabel = if (mergedTimes.isNotEmpty()) "%.2f".format(java.util.Locale.US, mergedTimes.last()) else "null"
-            Log.d(TAG, "AUTOMIX SPIKE-C2 beat $videoId frame=${res.numFrames} potongan=${res.windows} " +
+            Log.d(TAG, "AUTOMIX SPIKE-C2 beat [disamarkan] frame=${res.numFrames} potongan=${res.windows} " +
                 "melMs=${dec.melMs} inferMs=${res.inferTimeMs} beat=${mergedTimes.size} bpm=$bpmLabel " +
                 "dipakai=${tempo.dipakai} cakupan=${"%.2f".format(java.util.Locale.US, tempo.cakupan)} awal=$awalLabel akhir=$akhirLabel")
             val beatAwalStr = if (mergedTimes.isEmpty()) "kosong" else mergedTimes.take(10)
                 .joinToString(" ") { "%.2f".format(java.util.Locale.US, it) }
             val beatAkhirStr = if (mergedTimes.isEmpty()) "kosong" else mergedTimes.takeLast(10)
                 .joinToString(" ") { "%.2f".format(java.util.Locale.US, it) }
-            Log.d(TAG, "AUTOMIX SPIKE-C2 beatawal $videoId $beatAwalStr")
-            Log.d(TAG, "AUTOMIX SPIKE-C2 beatakhir $videoId $beatAkhirStr")
-            Log.d(TAG, "AUTOMIX SPIKE-C2 celah $videoId ${findBeatGapsLabel(mergedTimes)}")
-            Log.d(TAG, "AUTOMIX SPIKE-C2 mem $videoId nativeMB=${"%.2f".format(java.util.Locale.US, memBefore.nativeMB)}->" +
+            Log.d(TAG, "AUTOMIX SPIKE-C2 beatawal [disamarkan] $beatAwalStr")
+            Log.d(TAG, "AUTOMIX SPIKE-C2 beatakhir [disamarkan] $beatAkhirStr")
+            Log.d(TAG, "AUTOMIX SPIKE-C2 celah [disamarkan] ${findBeatGapsLabel(mergedTimes)}")
+            Log.d(TAG, "AUTOMIX SPIKE-C2 mem [disamarkan] nativeMB=${"%.2f".format(java.util.Locale.US, memBefore.nativeMB)}->" +
                 "${"%.2f".format(java.util.Locale.US, memAfter.nativeMB)} pssMB=${"%.2f".format(java.util.Locale.US, memBefore.pssMB)}->" +
                 "${"%.2f".format(java.util.Locale.US, memAfter.pssMB)}")
 
@@ -1385,26 +1385,26 @@ object AutoMixAnalysisSpike {
                 try {
                     logBeatGrids(profile, videoId, mergedTimes, res.numFrames)
                 } catch (e: Throwable) {
-                    Log.w(TAG, "AUTOMIX SPIKE-C3 grid gagal: ${e.message ?: e.javaClass.simpleName}")
+                    Log.w(TAG, "AUTOMIX SPIKE-C3 grid gagal: ${e.javaClass.simpleName}")
                 }
             }
             profile
         } catch (e: Throwable) {
-            Log.w(TAG, "AUTOMIX SPIKE-C2 beat gagal: ${e.message ?: e.javaClass.simpleName}")
+            Log.w(TAG, "AUTOMIX SPIKE-C2 beat gagal: ${e.javaClass.simpleName}")
             null
         }
     }
 
     private fun logSimpanBeat(videoId: String, beat: BeatProfile?) {
         val bpm = beat?.bpm?.let { "%.2f".format(java.util.Locale.US, it) } ?: "null"
-        Log.d(TAG, "AUTOMIX SPIKE-C3 simpan $videoId v4 beat=${if (beat != null) "ada" else "tidak"} " +
+        Log.d(TAG, "AUTOMIX SPIKE-C3 simpan [disamarkan] v4 beat=${if (beat != null) "ada" else "tidak"} " +
             "bpm=$bpm awal=${if (beat?.awal != null) "ada" else "tidak"} akhir=${if (beat?.akhir != null) "ada" else "tidak"}")
     }
 
     private fun logCacheHitBeat(videoId: String, beat: BeatProfile?) {
         val bpm = beat?.bpm?.let { "%.2f".format(java.util.Locale.US, it) } ?: "null"
         fun fmt(value: Double?, digits: Int): String = value?.let { "%.${digits}f".format(java.util.Locale.US, it) } ?: "null"
-        Log.d(TAG, "AUTOMIX SPIKE-C3 cache $videoId v4 beat=${if (beat != null) "ada" else "tidak"} bpm=$bpm " +
+        Log.d(TAG, "AUTOMIX SPIKE-C3 cache [disamarkan] v4 beat=${if (beat != null) "ada" else "tidak"} bpm=$bpm " +
             "periodeAwal=${fmt(beat?.awal?.periodSec, 4)} faseAwal=${fmt(beat?.awal?.phaseSec, 3)} " +
             "periodeAkhir=${fmt(beat?.akhir?.periodSec, 4)} faseAkhir=${fmt(beat?.akhir?.phaseSec, 3)} " +
             "inlierAwal=${fmt(beat?.awal?.inlier, 2)} inlierAkhir=${fmt(beat?.akhir?.inlier, 2)}")
@@ -1415,9 +1415,9 @@ object AutoMixAnalysisSpike {
         val grids = listOf("seluruh" to beat?.seluruh, "awal" to beat?.awal, "akhir" to beat?.akhir)
         for ((bagian, grid) in grids) {
             if (grid == null) {
-                Log.d(TAG, "AUTOMIX SPIKE-C3 grid $videoId bagian=$bagian tidak ada")
+                Log.d(TAG, "AUTOMIX SPIKE-C3 grid [disamarkan] bagian=$bagian tidak ada")
             } else {
-                Log.d(TAG, "AUTOMIX SPIKE-C3 grid $videoId bagian=$bagian bpm=${"%.2f".format(java.util.Locale.US, grid.bpm)} " +
+                Log.d(TAG, "AUTOMIX SPIKE-C3 grid [disamarkan] bagian=$bagian bpm=${"%.2f".format(java.util.Locale.US, grid.bpm)} " +
                     "periode=${"%.4f".format(java.util.Locale.US, grid.periodSec)} fase=${"%.3f".format(java.util.Locale.US, grid.phaseSec)} " +
                     "dipakai=${grid.beatDipakai}/${grid.beatTotal} inlier=${"%.2f".format(java.util.Locale.US, grid.inlier)} " +
                     "isi=${"%.2f".format(java.util.Locale.US, grid.isi)} rms=${"%.1f".format(java.util.Locale.US, grid.rmsMs)}ms")
@@ -1428,7 +1428,7 @@ object AutoMixAnalysisSpike {
         if (awal != null) {
             val first = awal.indexNear(0.0)
             val slots = (0 until 8).map { awal.timeOf(first + it) }
-            Log.d(TAG, "AUTOMIX SPIKE-C3 gridawal $videoId ${slots.joinToString(" ") { "%.2f".format(java.util.Locale.US, it) }}")
+            Log.d(TAG, "AUTOMIX SPIKE-C3 gridawal [disamarkan] ${slots.joinToString(" ") { "%.2f".format(java.util.Locale.US, it) }}")
         }
         if (akhir != null) {
             val last = akhir.indexNear(durationSec)
@@ -1436,10 +1436,10 @@ object AutoMixAnalysisSpike {
             val offsetsMs = slots.mapNotNull { slot -> times.asSequence()
                 .filter { abs(it - slot) <= 0.25 }.map { abs(it - slot) * 1000.0 }.minOrNull() }
             val difference = if (offsetsMs.isEmpty()) "n/a" else "%.1f".format(java.util.Locale.US, offsetsMs.average())
-            Log.d(TAG, "AUTOMIX SPIKE-C3 gridakhir $videoId ${slots.joinToString(" ") { "%.2f".format(java.util.Locale.US, it) }} selisih=$difference")
+            Log.d(TAG, "AUTOMIX SPIKE-C3 gridakhir [disamarkan] ${slots.joinToString(" ") { "%.2f".format(java.util.Locale.US, it) }} selisih=$difference")
         }
         if (awal != null && akhir != null) {
-            Log.d(TAG, "AUTOMIX SPIKE-C3 selisihBpm $videoId awal-akhir=${"%.2f".format(java.util.Locale.US, awal.bpm - akhir.bpm)}")
+            Log.d(TAG, "AUTOMIX SPIKE-C3 selisihBpm [disamarkan] awal-akhir=${"%.2f".format(java.util.Locale.US, awal.bpm - akhir.bpm)}")
         }
     }
 
@@ -1469,7 +1469,7 @@ object AutoMixAnalysisSpike {
 
     private fun logTimeChunks(prefix: String, videoId: String, times: DoubleArray) {
         if (times.isEmpty()) {
-            Log.d(TAG, "AUTOMIX SPIKE-C2 $prefix $videoId 0 kosong")
+            Log.d(TAG, "AUTOMIX SPIKE-C2 $prefix [disamarkan] 0 kosong")
             return
         }
         val perLine = 40
@@ -1483,7 +1483,7 @@ object AutoMixAnalysisSpike {
                 sb.append("%.2f".format(java.util.Locale.US, times[k]))
             }
             val line = "AUTOMIX SPIKE-C2 $prefix $videoId $row $sb"
-            Log.d(TAG, if (line.length <= 3400) line else line.substring(0, 3400))
+            Log.d(TAG, "$prefix bagian=$row waktu=$sb")
             row++
             idx = end
         }

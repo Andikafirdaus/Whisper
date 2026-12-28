@@ -551,8 +551,8 @@ class MusicService : MediaSessionService() {
         Log.w(
             "MusikPlayer",
             "HTTP audio id=*** client=${stream?.clientName ?: "-"} umurDetik=${umurDetik ?: "-"} " +
-                "pot=${"pot" in namaParameter} parameter=$namaParameter kodeHTTP=${http.responseCode} " +
-                "requestHeader=$namaRequest responsHeader=$namaRespons Content-Type=${tipe ?: "-"} " +
+                "pot=[disamarkan] parameter=[disamarkan] kodeHTTP=${http.responseCode} " +
+                "requestHeader=[disamarkan] responsHeader=[disamarkan] Content-Type=[disamarkan] " +
                 "Content-Length=${panjang ?: "-"} percobaan=$percobaan keputusan=$aksi"
         )
     }
@@ -1465,7 +1465,7 @@ class MusicService : MediaSessionService() {
             plan = computedPlan
             Log.d(
                 "MusikPlayer",
-                "AUTOMIX SPIKE-C4 rencana A=$idA B=$idB sejajar=${computedPlan.sejajar} alasan=${computedPlan.alasan} " +
+                "AUTOMIX SPIKE-C4 rencana A=[disamarkan] B=[disamarkan] sejajar=${computedPlan.sejajar} alasan=${computedPlan.alasan} " +
                     "posA=$posA blend=$blendMs geser=${computedPlan.geserMs} targetA=${computedPlan.targetPosAMs} " +
                     "panggil=${computedPlan.panggilPosAMs} komp=$kompensasiMulaiMs " +
                     "ketukA=${"%.3f".format(java.util.Locale.US, computedPlan.ketukASec)} " +
@@ -1474,7 +1474,7 @@ class MusicService : MediaSessionService() {
                     "geseranUjung=${"%.0f".format(java.util.Locale.US, computedPlan.geseranUjungMs)}"
             )
         } catch (e: Throwable) {
-            Log.w("MusikPlayer", "AUTOMIX SPIKE-C4 rencana gagal: ${e.message ?: e.javaClass.simpleName}")
+            Log.w("MusikPlayer", "AUTOMIX SPIKE-C4 rencana gagal: ${e.javaClass.simpleName}")
         }
 
         val alignPlan = plan
@@ -2195,7 +2195,7 @@ class MusicService : MediaSessionService() {
             Log.d(
                 "MusikPlayer",
                 "AUTOMIX state setelah tukar peran: activeIndex=${activePlayer?.currentMediaItemIndex} " +
-                    "activeId=${activePlayer?.currentMediaItem?.mediaId} transitionMediaId=$transitionMediaId " +
+                    "activeId=[disamarkan] transitionMediaId=[disamarkan] " +
                     "isBlending=$isAutoMixBlending blendPhase=$blendPhase " +
                     "standbyState=${controller.playbackState} standbyIndex=${controller.currentMediaItemIndex()}"
             )

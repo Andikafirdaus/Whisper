@@ -89,7 +89,7 @@ private class PreferensiVersiLagu(private val context: Context) : PenyimpananVer
         context.getSharedPreferences("versi_lagu_peta", Context.MODE_PRIVATE).all
             .mapNotNull { (id, nilai) -> (nilai as? String)?.let { id to it } }.toMap()
     } catch (e: Exception) {
-        Log.w("MusikPlayer", "Gagal membaca peta versi lagu", e)
+        Log.w("MusikPlayer", "Gagal membaca peta versi lagu" + " (${e.javaClass.simpleName})")
         emptyMap()
     }
 
@@ -98,7 +98,7 @@ private class PreferensiVersiLagu(private val context: Context) : PenyimpananVer
             context.getSharedPreferences("versi_lagu_peta", Context.MODE_PRIVATE)
                 .edit().putString(videoId, nilai).apply()
         } catch (e: Exception) {
-            Log.w("MusikPlayer", "Gagal menyimpan peta versi lagu", e)
+            Log.w("MusikPlayer", "Gagal menyimpan peta versi lagu" + " (${e.javaClass.simpleName})")
         }
     }
 }

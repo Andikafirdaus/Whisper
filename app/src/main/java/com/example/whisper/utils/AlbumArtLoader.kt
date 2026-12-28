@@ -94,7 +94,7 @@ object AlbumArtLoader {
                         memoryCache.put(cacheKey, imageBitmap)
                         return@withContext imageBitmap
                     } catch (e: Exception) {
-                        Log.d(TAG, "loadThumbnail gagal untuk lagu id=${song.id}: ${e.message}")
+                        Log.d(TAG, "loadThumbnail gagal untuk lagu id=[disamarkan]: ${e.javaClass.simpleName}")
                     }
                 }
             }
@@ -145,11 +145,11 @@ object AlbumArtLoader {
             noArtSongIds.add(song.id)
             null
         } catch (e: Exception) {
-            Log.d(TAG, "Gagal memuat sampul album untuk lagu id=${song.id}: ${e.message}")
+            Log.d(TAG, "Gagal memuat sampul album untuk lagu id=[disamarkan]: ${e.javaClass.simpleName}")
             noArtSongIds.add(song.id)
             null
         } catch (t: Throwable) {
-            Log.e(TAG, "Kesalahan sistem saat memuat sampul album id=${song.id}: ${t.message}", t)
+            Log.e(TAG, "Kesalahan sistem saat memuat sampul album id=[disamarkan]: ${t.javaClass.simpleName}")
             noArtSongIds.add(song.id)
             null
         }

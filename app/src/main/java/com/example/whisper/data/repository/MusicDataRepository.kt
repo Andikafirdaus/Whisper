@@ -31,7 +31,7 @@ class HistoryRepository(private val dao: PlayHistoryDao) {
         try {
             dao.insert(song.toPlayHistory())
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal menyimpan riwayat: ${e.message}")
+            Log.e(TAG, "Gagal menyimpan riwayat: ${e.javaClass.simpleName}")
         }
     }
 
@@ -39,7 +39,7 @@ class HistoryRepository(private val dao: PlayHistoryDao) {
         return try {
             dao.getRecentSuspend(limit).map { it.toSong() }
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal membaca riwayat: ${e.message}")
+            Log.e(TAG, "Gagal membaca riwayat: ${e.javaClass.simpleName}")
             emptyList()
         }
     }
@@ -48,7 +48,7 @@ class HistoryRepository(private val dao: PlayHistoryDao) {
         return try {
             dao.getSince(since)
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal membaca riwayat sejak waktu: ${e.message}")
+            Log.e(TAG, "Gagal membaca riwayat sejak waktu: ${e.javaClass.simpleName}")
             emptyList()
         }
     }
@@ -76,7 +76,7 @@ class FavoritesRepository(private val dao: FavoriteSongDao) {
         try {
             dao.insert(song.toFavoriteSong())
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal menambah favorit: ${e.message}")
+            Log.e(TAG, "Gagal menambah favorit: ${e.javaClass.simpleName}")
         }
     }
 
@@ -84,7 +84,7 @@ class FavoritesRepository(private val dao: FavoriteSongDao) {
         try {
             dao.deleteByKey(song.getSongKey())
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal menghapus favorit: ${e.message}")
+            Log.e(TAG, "Gagal menghapus favorit: ${e.javaClass.simpleName}")
         }
     }
 
@@ -108,7 +108,7 @@ class PlaylistRepository(
         return try {
             playlistDao.insert(Playlist(name = name))
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal membuat daftar putar: ${e.message}")
+            Log.e(TAG, "Gagal membuat daftar putar: ${e.javaClass.simpleName}")
             -1L
         }
     }
@@ -117,7 +117,7 @@ class PlaylistRepository(
         try {
             playlistDao.update(playlist.copy(name = newName))
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mengganti nama daftar putar: ${e.message}")
+            Log.e(TAG, "Gagal mengganti nama daftar putar: ${e.javaClass.simpleName}")
         }
     }
 
@@ -130,7 +130,7 @@ class PlaylistRepository(
         try {
             playlistDao.update(playlist.copy(coverUri = coverPath))
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal menyimpan sampul daftar putar: ${e.message}")
+            Log.e(TAG, "Gagal menyimpan sampul daftar putar: ${e.javaClass.simpleName}")
         }
     }
 
@@ -139,7 +139,7 @@ class PlaylistRepository(
             songDao.deleteAllForPlaylist(playlist.id)
             playlistDao.delete(playlist)
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal menghapus daftar putar: ${e.message}")
+            Log.e(TAG, "Gagal menghapus daftar putar: ${e.javaClass.simpleName}")
         }
     }
 
@@ -152,7 +152,7 @@ class PlaylistRepository(
         return try {
             songDao.getSongsForPlaylistSuspend(playlistId).map { it.toSong() }
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal membaca lagu daftar putar: ${e.message}")
+            Log.e(TAG, "Gagal membaca lagu daftar putar: ${e.javaClass.simpleName}")
             emptyList()
         }
     }
@@ -161,7 +161,7 @@ class PlaylistRepository(
         return try {
             playlistDao.getById(playlistId)
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal membaca daftar putar id=$playlistId: ${e.message}")
+            Log.e(TAG, "Gagal membaca daftar putar id=[disamarkan]: ${e.javaClass.simpleName}")
             null
         }
     }
@@ -187,7 +187,7 @@ class PlaylistRepository(
             songDao.insert(song.toPlaylistSong(playlistId, position))
             true
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal menambah lagu ke daftar putar: ${e.message}")
+            Log.e(TAG, "Gagal menambah lagu ke daftar putar: ${e.javaClass.simpleName}")
             false
         }
     }
@@ -196,7 +196,7 @@ class PlaylistRepository(
         try {
             songDao.delete(playlistId, song.getSongKey())
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal menghapus lagu dari daftar putar: ${e.message}")
+            Log.e(TAG, "Gagal menghapus lagu dari daftar putar: ${e.javaClass.simpleName}")
         }
     }
 }
