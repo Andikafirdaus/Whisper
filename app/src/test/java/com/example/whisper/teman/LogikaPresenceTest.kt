@@ -50,6 +50,15 @@ class LogikaPresenceTest {
         assertEquals("Mendengarkan: Judul – Artis", teksStatusTeman(true, " Judul ", " Artis "))
     }
 
+    @Test fun logoutKeluarJikaAdaRuangTanpaMembedakanPeran() {
+        assertTrue(perluKeluarRuangSaatLogout("ruang"))
+    }
+
+    @Test fun logoutTidakKeluarJikaTidakAdaRuang() {
+        assertFalse(perluKeluarRuangSaatLogout(null))
+        assertFalse(perluKeluarRuangSaatLogout(" "))
+    }
+
     @Test fun kombinasiLayarDanPemutaran() {
         assertFalse(sebaiknyaOnline(false, false))
         assertTrue(sebaiknyaOnline(true, false))

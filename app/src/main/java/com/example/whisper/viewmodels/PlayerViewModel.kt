@@ -196,8 +196,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // Pencatatan "putaran": lagu dianggap diputar jika minimal min(30detik, 50% durasi) terdengar, satu kali per transisi lagu
-    private var historyTrackSongId: String? = null
-    private var historyTrackStartMs: Long = 0L
+    private var sampelRiwayatPutar = SampelRiwayatPutar()
     private var historyRecordedForCurrent: Boolean = false
 
     private var queueSource: QueueSource = QueueSource.COLLECTION
@@ -245,6 +244,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) sampelRiwayatPutar = sampelRiwayatPutar.copy(posisiMs = null)
             _uiState.update { it.copy(isPlaying = isPlaying) }
         }
 
@@ -272,7 +272,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             loadLyricsForSong(matchedSong, pakaiIdAsli(mediaItem))
 
             // Reset pelacak riwayat untuk lagu baru saat transisi
-            historyTrackSongId = null
+            sampelRiwayatPutar = SampelRiwayatPutar()
             historyRecordedForCurrent = false
 
             _playbackProgress.value = PlayerProgressState(durationMs = matchedSong?.durationMs ?: 0L)
@@ -455,8 +455,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun startPositionTracker() {
         positionTrackerJob?.cancel()
         positionTrackerJob = viewModelScope.launch {
+            val intervalMs = 250L
             while (isActive) {
-                delay(250L)
+                delay(intervalMs)
                 val controller = mediaController
                 if (controller != null && controller.isPlaying) {
                     val currentPosition = controller.currentPosition.coerceAtLeast(0L)
@@ -484,23 +485,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     // Pelacak riwayat: catat saat minimal min(30000ms, 50% durasi) telah terdengar
                     if (!historyRecordedForCurrent && currentSong != null) {
                         val songKey = currentSong.videoId?.takeIf { it.isNotBlank() } ?: currentSong.id
-                        if (historyTrackSongId != songKey) {
-                            historyTrackSongId = songKey
-                            historyTrackStartMs = currentPosition
+                        val sebelumnya = sampelRiwayatPutar
+                        sampelRiwayatPutar = sebelumnya.tick(songKey, currentPosition, true, intervalMs)
+                        val threshold = if (duration > 0L) {
+                            minOf(30_000L, duration / 2)
                         } else {
-                            val listened = currentPosition - historyTrackStartMs
-                            val threshold = if (duration > 0L) {
-                                minOf(30_000L, duration / 2)
-                            } else {
-                                30_000L
-                            }
-                            if (listened >= threshold) {
-                                historyRecordedForCurrent = true
-                                val songToRecord = updatedSong ?: currentSong
-                                Log.d("MusikPlayer", "riwayat: ambang putar tercapai")
-                                viewModelScope.launch(Dispatchers.IO) {
-                                    historyRepository.addHistory(songToRecord)
-                                }
+                            30_000L
+                        }
+                        if (sebelumnya.kunciLagu == songKey && sampelRiwayatPutar.waktuDengarMs >= threshold) {
+                            historyRecordedForCurrent = true
+                            val songToRecord = updatedSong ?: currentSong
+                            Log.d("MusikPlayer", "riwayat: ambang putar tercapai")
+                            viewModelScope.launch(Dispatchers.IO) {
+                                historyRepository.addHistory(songToRecord)
                             }
                         }
                     }
@@ -608,7 +605,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         song.videoId?.let { playedVideoIds.add(it) }
 
         // Reset pelacak riwayat untuk lagu baru
-        historyTrackSongId = null
+        sampelRiwayatPutar = SampelRiwayatPutar()
         historyRecordedForCurrent = false
 
         Log.d("MusikPlayer", "putar() videoId=[disamarkan] idx=$initialIndex gen=$currentGen sumber=${queueSource.name}")

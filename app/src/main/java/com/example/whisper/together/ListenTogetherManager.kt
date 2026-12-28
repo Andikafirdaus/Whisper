@@ -114,7 +114,8 @@ object ListenTogetherManager {
     private var isAutoPaused = false
     private var skipNextSync = false
 
-    private var lastSyncedQueueHash: Int = 0
+    @Volatile
+    private var lastSyncedQueueHash: Int? = null
     private var lastRemoteState: RoomState? = null
 
     // Estimasi selisih jam server vs lokal
@@ -292,6 +293,7 @@ object ListenTogetherManager {
                     if (p != null) {
                         val count = p.mediaItemCount
                         val q = mutableListOf<RoomSong>()
+                        val indeksDibagikan = mutableListOf<Int>()
                         for (i in 0 until count) {
                             val item = p.getMediaItemAt(i)
                             val vId = item.mediaId
@@ -300,6 +302,7 @@ object ListenTogetherManager {
                                     !vId.startsWith("content://") && !vId.startsWith("file://")
 
                             if (isOnline && vId.isNotBlank()) {
+                                indeksDibagikan.add(i)
                                 val meta = item.mediaMetadata
                                 q.add(
                                     RoomSong(
@@ -315,17 +318,16 @@ object ListenTogetherManager {
                             }
                         }
                         localQueue = q
-                        currentIndex = p.currentMediaItemIndex.coerceIn(0, (count - 1).coerceAtLeast(0))
+                        val indeksBersama = indeksDalamAntreanBersama(indeksDibagikan, p.currentMediaItemIndex)
+                        currentIndex = indeksBersama ?: p.currentMediaItemIndex.coerceIn(0, (count - 1).coerceAtLeast(0))
                         currentPositionMs = p.currentPosition.coerceAtLeast(0L)
                         isPlaying = p.isPlaying
-                        val currentItem = p.currentMediaItem
-                        currentVideoId = currentItem?.mediaId?.takeIf { !it.startsWith("content://") } ?: ""
+                        currentVideoId = indeksBersama?.let { q[it].videoId }.orEmpty()
                     }
                 }
 
                 localRev.set(1L)
                 val initialRev = 1L
-                lastSyncedQueueHash = localQueue.map { it.videoId }.hashCode()
 
                 val rootJson = JSONObject().apply {
                     put("host", deviceId)
@@ -369,6 +371,7 @@ object ListenTogetherManager {
                     return@launch
                 }
 
+                lastSyncedQueueHash = localQueue.map { it.videoId }.hashCode()
                 Log.d(TAG, "ListenTogether: ruang berhasil dibuat")
 
                 _uiState.update {
@@ -447,6 +450,7 @@ object ListenTogetherManager {
                     .build()
                 httpClient.newCall(memberReq).execute().use { }
 
+                lastSyncedQueueHash = null
                 Log.d(TAG, "ListenTogether: bergabung ke ruang")
 
                 _uiState.update {
@@ -735,7 +739,7 @@ object ListenTogetherManager {
 
                 if (remoteVideoIds.isNotEmpty() && remoteVideoIds != localVideoIds) {
                     val mediaItems = remoteQueue.map { createOnlineMediaItem(it) }
-                    val targetIndex = index.coerceIn(0, mediaItems.lastIndex)
+                    val targetIndex = indeksTargetBareng(remoteVideoIds, videoId, index).coerceIn(0, mediaItems.lastIndex)
                     player.setMediaItems(mediaItems, targetIndex, expectedPositionMs.coerceAtLeast(0L))
                     player.prepare()
                     if (isPlaying) player.play() else player.pause()
@@ -745,8 +749,9 @@ object ListenTogetherManager {
                     val currentItem = player.currentMediaItem
                     val currentVideoId = currentItem?.mediaId
 
-                    if (currentIndex != index || (videoId.isNotBlank() && currentVideoId != videoId)) {
-                        val targetIndex = index.coerceIn(0, (player.mediaItemCount - 1).coerceAtLeast(0))
+                    val targetIndex = indeksTargetBareng(localVideoIds, videoId, index)
+                        .coerceIn(0, localVideoIds.lastIndex.coerceAtLeast(0))
+                    if (currentIndex != targetIndex || (videoId.isNotBlank() && currentVideoId != videoId)) {
                         player.seekTo(targetIndex, expectedPositionMs.coerceAtLeast(0L))
                         if (isPlaying) player.play() else player.pause()
                     } else {
@@ -779,10 +784,11 @@ object ListenTogetherManager {
         var isPlaying = false
         var hasLocalOnly = false
 
-        withContext(Dispatchers.Main) {
-            val p = current() ?: return@withContext
+        val playerTersedia = withContext(Dispatchers.Main) {
+            val p = current() ?: return@withContext false
             val count = p.mediaItemCount
             val q = mutableListOf<RoomSong>()
+            val indeksDibagikan = mutableListOf<Int>()
             for (i in 0 until count) {
                 val item = p.getMediaItemAt(i)
                 val vId = item.mediaId
@@ -791,6 +797,7 @@ object ListenTogetherManager {
                         (!vId.startsWith("content://") && !vId.startsWith("file://"))
 
                 if (isOnline && vId.isNotBlank()) {
+                    indeksDibagikan.add(i)
                     val meta = item.mediaMetadata
                     q.add(
                         RoomSong(
@@ -806,23 +813,25 @@ object ListenTogetherManager {
                 }
             }
             localQueue = q
-            currentIndex = p.currentMediaItemIndex.coerceIn(0, (count - 1).coerceAtLeast(0))
+            val indeksBersama = indeksDalamAntreanBersama(indeksDibagikan, p.currentMediaItemIndex)
+            currentIndex = indeksBersama ?: p.currentMediaItemIndex.coerceIn(0, (count - 1).coerceAtLeast(0))
             currentPositionMs = p.currentPosition.coerceAtLeast(0L)
             isPlaying = p.isPlaying
-            val currentItem = p.currentMediaItem
-            currentVideoId = currentItem?.mediaId?.takeIf { !it.startsWith("content://") } ?: ""
+            currentVideoId = indeksBersama?.let { q[it].videoId }.orEmpty()
+            true
         }
+        if (!playerTersedia) return
 
         if (hasLocalOnly) {
             _uiState.update { it.copy(localOnlyNote = "Lagu lokal tidak dibagikan") }
         }
 
         val queueHash = localQueue.map { it.videoId }.hashCode()
-        val queueChanged = queueHash != lastSyncedQueueHash
+        val queueChanged = perluKirimAntrean(lastSyncedQueueHash, queueHash)
         val rev = localRev.incrementAndGet()
 
         try {
-            if (queueChanged && localQueue.isNotEmpty()) {
+            if (queueChanged) {
                 val rootPatch = JSONObject().apply {
                     val queueArr = JSONArray()
                     localQueue.forEach { rs ->
@@ -847,14 +856,15 @@ object ListenTogetherManager {
                 }
 
                 val patchUrl = "$serverUrl/rooms/$code.json?print=silent"
-                httpClient.newCall(
+                val sukses = httpClient.newCall(
                     Request.Builder()
                         .url(patchUrl)
                         .patch(rootPatch.toString().toRequestBody(JSON_MEDIA_TYPE))
                         .build()
-                ).execute().use { }
-
-                lastSyncedQueueHash = queueHash
+                ).execute().use { it.isSuccessful }
+                if (tandaiHashAntrean(sukses) && _uiState.value.kodeRuang == code) {
+                    lastSyncedQueueHash = queueHash
+                }
             } else {
                 val statePatch = JSONObject().apply {
                     put("videoId", currentVideoId)
@@ -881,7 +891,7 @@ object ListenTogetherManager {
     /**
      * Keluar dari ruang bersama. Pemutaran lokal tetap berjalan.
      */
-    fun leaveRoom(context: Context) {
+    fun leaveRoom(context: Context): Job? {
         val serverUrl = TogetherPreferences(context).serverUrl
         val code = _uiState.value.kodeRuang
         val deviceId = TogetherPreferences(context).deviceId
@@ -908,7 +918,7 @@ object ListenTogetherManager {
             )
         }
 
-        if (serverUrl.isNotBlank() && !code.isNullOrBlank()) {
+        return if (serverUrl.isNotBlank() && !code.isNullOrBlank()) {
             managerScope.launch {
                 try {
                     // Hapus data member sendiri
@@ -948,7 +958,7 @@ object ListenTogetherManager {
                 } catch (_: Exception) {
                 }
             }
-        }
+        } else null
     }
 
     fun clearError() {

@@ -11,6 +11,7 @@ import com.example.whisper.akun.StatusAkun
 import com.example.whisper.akun.databaseAkun
 import com.example.whisper.akun.tunggu
 import com.example.whisper.data.repository.SettingsRepository
+import com.example.whisper.together.ListenTogetherManager
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
@@ -114,6 +115,14 @@ internal class PresenceManager(context: Context, private val akun: AkunRepositor
 
     private suspend fun sebelumKeluar() {
         denganAman {
+            if (perluKeluarRuangSaatLogout(ListenTogetherManager.uiState.value.kodeRuang)) {
+                withTimeoutOrNull(BATAS_KELUAR_BARENG_MS) {
+                    // Job jaringan terpisah; timeout membatasi penantian, bukan pembersihan lokal.
+                    ListenTogetherManager.leaveRoom(aplikasi)?.join()
+                }
+            }
+        }
+        denganAman {
             val uid = akun.uidSaatIni() ?: return@denganAman
             val ref = databaseAkun.child(PATH_STATUS).child(uid)
             // Jika server tidak mengonfirmasi offline, pertahankan cadangan onDisconnect.
@@ -146,6 +155,7 @@ internal class PresenceManager(context: Context, private val akun: AkunRepositor
         const val TAG = "PresenceManager"
         const val JEDA_LAGU_MS = 1_500L
         const val BATAS_KELUAR_MS = 2_000L
+        const val BATAS_KELUAR_BARENG_MS = 3_000L
     }
 
     private suspend fun bagikanLagu(
