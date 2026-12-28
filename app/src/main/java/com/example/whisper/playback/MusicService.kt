@@ -434,8 +434,8 @@ class MusicService : MediaSessionService() {
             ): ListenableFuture<SessionResult> {
                 if (command != PINDAH_ANTREAN) return super.onCustomCommand(session, controller, command, args)
                 val hasil = if (controller.uid == Process.myUid()) pindahAntrean(args)
-                    else SessionResult.RESULT_ERROR_PERMISSION_DENIED
-                return Futures.immediateFuture(SessionResult(hasil))
+                    else HasilPindahAntrean.IZIN_DITOLAK
+                return Futures.immediateFuture(SessionResult(kodeHasilPindahAntrean(hasil)))
             }
 
             override fun onAddMediaItems(
@@ -494,34 +494,34 @@ class MusicService : MediaSessionService() {
         }
     }
 
-    private fun pindahAntrean(args: Bundle): Int {
-        val player = activePlayer ?: return SessionResult.RESULT_ERROR_INVALID_STATE
+    private fun pindahAntrean(args: Bundle): HasilPindahAntrean {
+        val player = activePlayer ?: return HasilPindahAntrean.STATUS_TIDAK_VALID
         if (ListenTogetherManager.uiState.value.status != TogetherStatus.TidakTerhubung ||
             isAutoMixBlending || isFadingOut || isFadingIn || blendPhase == BlendPhase.SESUDAH_HANDOFF) {
-            return SessionResult.RESULT_ERROR_INVALID_STATE
+            return HasilPindahAntrean.STATUS_TIDAK_VALID
         }
         val aktif = player.currentMediaItemIndex
         val dari = args.getInt("dari", -1)
         val ke = args.getInt("ke", -1)
-        val urutan = args.getStringArrayList("urutan") ?: return SessionResult.RESULT_ERROR_BAD_VALUE
+        val urutan = args.getStringArrayList("urutan") ?: return HasilPindahAntrean.ARGUMEN_TIDAK_VALID
         if (aktif != args.getInt("aktif", -1) || aktif !in 0 until player.mediaItemCount ||
             dari !in (aktif + 1) until player.mediaItemCount || ke !in (aktif + 1) until player.mediaItemCount ||
             urutan.size != player.mediaItemCount || urutan.indices.any { urutan[it] != player.getMediaItemAt(it).mediaId }) {
-            return SessionResult.RESULT_ERROR_BAD_VALUE
+            return HasilPindahAntrean.ARGUMEN_TIDAK_VALID
         }
-        if (dari == ke) return SessionResult.RESULT_SUCCESS
+        if (dari == ke) return HasilPindahAntrean.BERHASIL
 
         // Standby menyimpan seluruh timeline, bukan hanya item berikutnya.
         // Stop jalur standby yang ada; monitor menyiapkannya kembali dari urutan baru.
         if (transitionMediaId != null) {
             val standby = transitionController
-            if (standby?.player === player) return SessionResult.RESULT_ERROR_INVALID_STATE
+            if (standby?.player === player) return HasilPindahAntrean.STATUS_TIDAK_VALID
             standby?.buangPersiapanStandby()
             transitionMediaId = null
         }
         player.moveMediaItem(dari, ke)
         scheduleNextTrackPrefetch(player)
-        return SessionResult.RESULT_SUCCESS
+        return HasilPindahAntrean.BERHASIL
     }
 
     private fun beriPesanGagal(pesan: String) {
@@ -1066,11 +1066,13 @@ class MusicService : MediaSessionService() {
         prefetchJob = serviceScope.launch(Dispatchers.IO) {
             for (videoId in idPrefetchAudio) {
                 if (!isActive) break
-                if (YouTubeStreamResolver.getCached(videoId) != null) continue
                 try {
+                    if (YouTubeStreamResolver.getCached(videoId) != null) continue
                     Log.d("MusikPlayer", "prefetch mulai")
                     YouTubeStreamResolver.resolve(videoId)
                     Log.d("MusikPlayer", "prefetch selesai")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.w("MusikPlayer", "prefetch gagal: ${e.javaClass.simpleName}")
                 }

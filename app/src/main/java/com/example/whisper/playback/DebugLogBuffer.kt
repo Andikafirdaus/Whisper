@@ -106,10 +106,26 @@ object DebugLogBuffer {
                     put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
                 }
                 val resolver = context.contentResolver
-                resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)?.let { uri ->
-                    resolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(header) }
-                }
-                fileName
+                simpanEksporLog(
+                    nama = fileName,
+                    buat = { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) },
+                    tulis = { uri ->
+                        val stream = resolver.openOutputStream(uri)
+                        if (stream == null) false else {
+                            stream.bufferedWriter().use { it.write(header) }
+                            true
+                        }
+                    },
+                    hapus = { uri ->
+                        try {
+                            resolver.delete(uri, null, null)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(TAG, "LOGSAVER pembersihan gagal: ${e.javaClass.simpleName}")
+                        }
+                    }
+                )
             } else {
                 val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
                     ?: context.getExternalFilesDir(null) ?: context.filesDir
@@ -117,8 +133,10 @@ object DebugLogBuffer {
                 target.writeText(header)
                 fileName
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.w(TAG, "LOGSAVER dump gagal: ${e.message ?: e.javaClass.simpleName}")
+            Log.w(TAG, "LOGSAVER dump gagal: ${e.javaClass.simpleName}")
             null
         }
     }

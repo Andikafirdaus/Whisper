@@ -26,7 +26,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -261,9 +260,11 @@ object ListenTogetherManager {
                     val candidate = (1..6).map { ROOM_CODE_CHARS[Random.nextInt(ROOM_CODE_CHARS.length)] }.joinToString("")
                     val checkUrl = "$serverUrl/rooms/$candidate.json"
                     val request = Request.Builder().url(checkUrl).get().build()
-                    val response = httpClient.newCall(request).execute()
-                    val body = response.body?.string()?.trim()
-                    if (response.isSuccessful && (body == null || body == "null")) {
+                    val (sukses, body) = httpClient.newCall(request).execute().use { response ->
+                        val body = response.body?.string()?.trim()
+                        response.isSuccessful to body
+                    }
+                    if (sukses && (body == null || body == "null")) {
                         generatedCode = candidate
                         foundAvailableCode = true
                         break
@@ -362,8 +363,8 @@ object ListenTogetherManager {
                     .patch(rootJson.toString().toRequestBody(JSON_MEDIA_TYPE))
                     .build()
 
-                val patchRes = httpClient.newCall(patchReq).execute()
-                if (!patchRes.isSuccessful) {
+                val patchSukses = httpClient.newCall(patchReq).execute().use { it.isSuccessful }
+                if (!patchSukses) {
                     _uiState.update { it.copy(status = TogetherStatus.TidakTerhubung, pesanGalat = "Tidak dapat menghubungi server") }
                     return@launch
                 }
@@ -418,10 +419,12 @@ object ListenTogetherManager {
             try {
                 val getUrl = "$serverUrl/rooms/$code.json"
                 val req = Request.Builder().url(getUrl).get().build()
-                val res = httpClient.newCall(req).execute()
-                val bodyStr = res.body?.string()?.trim()
+                val (sukses, bodyStr) = httpClient.newCall(req).execute().use { response ->
+                    val body = response.body?.string()?.trim()
+                    response.isSuccessful to body
+                }
 
-                if (!res.isSuccessful || bodyStr == null || bodyStr == "null") {
+                if (!sukses || bodyStr == null || bodyStr == "null") {
                     _uiState.update { it.copy(status = TogetherStatus.TidakTerhubung, pesanGalat = "Kode ruang tidak ditemukan") }
                     return@launch
                 }
@@ -442,7 +445,7 @@ object ListenTogetherManager {
                     .url(memberUrl)
                     .patch(memberJson.toString().toRequestBody(JSON_MEDIA_TYPE))
                     .build()
-                httpClient.newCall(memberReq).execute()
+                httpClient.newCall(memberReq).execute().use { }
 
                 Log.d(TAG, "ListenTogether: bergabung ke ruang")
 
@@ -498,13 +501,13 @@ object ListenTogetherManager {
             }.toString().toRequestBody(JSON_MEDIA_TYPE)
 
             val t0 = System.currentTimeMillis()
-            httpClient.newCall(Request.Builder().url(patchUrl).patch(patchBody).build()).execute()
+            httpClient.newCall(Request.Builder().url(patchUrl).patch(patchBody).build()).execute().use { }
 
             val getUrl = "$serverUrl/rooms/$code/members/$deviceId/lastSeen.json"
-            val getRes = httpClient.newCall(Request.Builder().url(getUrl).get().build()).execute()
-            val t1 = System.currentTimeMillis()
-
-            val body = getRes.body?.string()?.trim()
+            val (t1, body) = httpClient.newCall(Request.Builder().url(getUrl).get().build()).execute().use { response ->
+                val t1 = System.currentTimeMillis()
+                t1 to response.body?.string()?.trim()
+            }
             val serverTs = body?.toLongOrNull()
             if (serverTs != null && serverTs > 0L) {
                 val roundTrip = (t0 + t1) / 2
@@ -529,7 +532,7 @@ object ListenTogetherManager {
                     val patchBody = JSONObject().apply {
                         put("lastSeen", JSONObject().put(".sv", "timestamp"))
                     }.toString().toRequestBody(JSON_MEDIA_TYPE)
-                    httpClient.newCall(Request.Builder().url(patchUrl).patch(patchBody).build()).execute()
+                    httpClient.newCall(Request.Builder().url(patchUrl).patch(patchBody).build()).execute().use { }
                 } catch (_: Exception) {
                 }
             }
@@ -579,33 +582,34 @@ object ListenTogetherManager {
                         .header("Accept", "text/event-stream")
                         .build()
 
-                    val response: Response = sseHttpClient.newCall(request).execute()
-                    if (!response.isSuccessful) {
-                        throw IOException("SSE HTTP ${response.code}")
-                    }
+                    sseHttpClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            throw IOException("SSE HTTP ${response.code}")
+                        }
 
-                    backoffIndex = 0 // Reset jeda jika sukses terhubung
-                    triggerFullRefetch(serverUrl, code, deviceId, debounceMs = 0L)
+                        backoffIndex = 0 // Reset jeda jika sukses terhubung
+                        triggerFullRefetch(serverUrl, code, deviceId, debounceMs = 0L)
 
-                    val stream = response.body?.byteStream()
-                    if (stream != null) {
-                        val reader = BufferedReader(InputStreamReader(stream, Charsets.UTF_8))
-                        var line: String? = null
-                        var currentEvent: String? = null
+                        val stream = response.body?.byteStream()
+                        if (stream != null) {
+                            val reader = BufferedReader(InputStreamReader(stream, Charsets.UTF_8))
+                            var line: String? = null
+                            var currentEvent: String? = null
 
-                        while (isActive && isConnected() && reader.readLine().also { line = it } != null) {
-                            val l = line?.trim() ?: continue
-                            if (l.isEmpty()) {
-                                currentEvent = null
-                                continue
-                            }
-                            if (l.startsWith("event:")) {
-                                currentEvent = l.removePrefix("event:").trim()
-                            } else if (l.startsWith("data:")) {
-                                if (currentEvent == "put" || currentEvent == "patch") {
-                                    triggerFullRefetch(serverUrl, code, deviceId, debounceMs = 150L)
-                                } else if (currentEvent == "cancel") {
-                                    _uiState.update { it.copy(pesanGalat = "Koneksi ruang dibatalkan oleh server") }
+                            while (isActive && isConnected() && reader.readLine().also { line = it } != null) {
+                                val l = line?.trim() ?: continue
+                                if (l.isEmpty()) {
+                                    currentEvent = null
+                                    continue
+                                }
+                                if (l.startsWith("event:")) {
+                                    currentEvent = l.removePrefix("event:").trim()
+                                } else if (l.startsWith("data:")) {
+                                    if (currentEvent == "put" || currentEvent == "patch") {
+                                        triggerFullRefetch(serverUrl, code, deviceId, debounceMs = 150L)
+                                    } else if (currentEvent == "cancel") {
+                                        _uiState.update { it.copy(pesanGalat = "Koneksi ruang dibatalkan oleh server") }
+                                    }
                                 }
                             }
                         }
@@ -630,9 +634,11 @@ object ListenTogetherManager {
             if (!isConnected()) return@launch
             try {
                 val getUrl = "$serverUrl/rooms/$code.json"
-                val res = httpClient.newCall(Request.Builder().url(getUrl).get().build()).execute()
-                val bodyStr = res.body?.string()?.trim()
-                if (res.isSuccessful && bodyStr != null && bodyStr != "null") {
+                val (sukses, bodyStr) = httpClient.newCall(Request.Builder().url(getUrl).get().build()).execute().use { response ->
+                    val body = response.body?.string()?.trim()
+                    response.isSuccessful to body
+                }
+                if (sukses && bodyStr != null && bodyStr != "null") {
                     val roomObj = JSONObject(bodyStr)
                     applyRoomSnapshot(roomObj, deviceId)
                 }
@@ -846,7 +852,7 @@ object ListenTogetherManager {
                         .url(patchUrl)
                         .patch(rootPatch.toString().toRequestBody(JSON_MEDIA_TYPE))
                         .build()
-                ).execute()
+                ).execute().use { }
 
                 lastSyncedQueueHash = queueHash
             } else {
@@ -866,7 +872,7 @@ object ListenTogetherManager {
                         .url(patchUrl)
                         .patch(statePatch.toString().toRequestBody(JSON_MEDIA_TYPE))
                         .build()
-                ).execute()
+                ).execute().use { }
             }
         } catch (_: Exception) {
         }
@@ -907,15 +913,17 @@ object ListenTogetherManager {
                 try {
                     // Hapus data member sendiri
                     val delMemberUrl = "$serverUrl/rooms/$code/members/$deviceId.json?print=silent"
-                    httpClient.newCall(Request.Builder().url(delMemberUrl).delete().build()).execute()
+                    httpClient.newCall(Request.Builder().url(delMemberUrl).delete().build()).execute().use { }
 
                     // Periksa apakah masih ada member lain yang online
                     val getUrl = "$serverUrl/rooms/$code/members.json"
-                    val res = httpClient.newCall(Request.Builder().url(getUrl).get().build()).execute()
-                    val body = res.body?.string()?.trim()
+                    val (sukses, body) = httpClient.newCall(Request.Builder().url(getUrl).get().build()).execute().use { response ->
+                        val body = response.body?.string()?.trim()
+                        response.isSuccessful to body
+                    }
 
                     var anyOtherOnline = false
-                    if (res.isSuccessful && body != null && body != "null") {
+                    if (sukses && body != null && body != "null") {
                         val membersObj = JSONObject(body)
                         val nowServer = serverNow()
                         val keys = membersObj.keys()
@@ -934,7 +942,7 @@ object ListenTogetherManager {
 
                     if (!anyOtherOnline) {
                         val delRoomUrl = "$serverUrl/rooms/$code.json?print=silent"
-                        httpClient.newCall(Request.Builder().url(delRoomUrl).delete().build()).execute()
+                        httpClient.newCall(Request.Builder().url(delRoomUrl).delete().build()).execute().use { }
                         Log.d(TAG, "ListenTogether: ruang dihapus karena tidak ada anggota aktif")
                     }
                 } catch (_: Exception) {

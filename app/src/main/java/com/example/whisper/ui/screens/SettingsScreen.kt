@@ -226,6 +226,8 @@ fun SettingsScreen(
                                         val result = withContext(Dispatchers.IO) {
                                             try {
                                                 DebugLogBuffer.dump(context)
+                                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                                throw e
                                             } catch (_: Exception) {
                                                 null
                                             }
