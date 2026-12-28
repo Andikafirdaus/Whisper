@@ -115,6 +115,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.whisper.R
 import com.example.whisper.data.model.LyricsUiState
@@ -138,7 +139,9 @@ import com.example.whisper.ui.player.tampilkanVideo
 import com.example.whisper.ui.theme.DarkAppColors
 import com.example.whisper.ui.theme.LocalAppColors
 import com.example.whisper.utils.formatDurasi
+import com.example.whisper.viewmodels.PlayerProgressState
 import com.example.whisper.viewmodels.RepeatMode
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -153,8 +156,7 @@ private val PlayerOutline = Color(0xFF2C2C32)
 internal fun PlayerScreen(
     song: Song,
     isPlaying: Boolean,
-    progress: Float,
-    currentPositionMs: Long = 0L,
+    playbackProgress: StateFlow<PlayerProgressState>,
     lyricsState: LyricsUiState = LyricsUiState.Loading,
     isBuffering: Boolean = false,
     isLyricsEnabled: Boolean = true,
@@ -351,7 +353,7 @@ internal fun PlayerScreen(
                         ) { page ->
                             when (page) {
                                 PlayerPanel.Lyrics -> key(song.id) {
-                                    LyricsArea(lyricsState, currentPositionMs,
+                                    LyricsArea(lyricsState, playbackProgress,
                                         animationsEnabled, onSeekToPosition)
                                 }
                                 PlayerPanel.Together -> TogetherContent(temanViewModel, undanganViewModel, onOpenSettings)
@@ -371,7 +373,7 @@ internal fun PlayerScreen(
                     }
                 }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-                    CustomProgressBar(progress, song.durationMs, onSeek)
+                    CustomProgressBar(playbackProgress, onSeek)
                     Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(if (compact) 28.dp else 26.dp, Alignment.CenterHorizontally)) {
@@ -397,7 +399,7 @@ internal fun PlayerScreen(
             VideoLayarPenuh(
                 rasio = rasio,
                 isPlaying = isPlaying,
-                progress = progress,
+                playbackProgress = playbackProgress,
                 tinggiVideoDipilih = tinggiVideoDipilih,
                 tinggiVideo = tinggiVideo,
                 onPilihKualitasVideo = onPilihKualitasVideo,
@@ -422,7 +424,7 @@ private tailrec fun Context.aktivitasVideo(): Activity? = when (this) {
 private fun VideoLayarPenuh(
     rasio: Float,
     isPlaying: Boolean,
-    progress: Float,
+    playbackProgress: StateFlow<PlayerProgressState>,
     tinggiVideoDipilih: Int,
     tinggiVideo: Int,
     onPilihKualitasVideo: (Int) -> Unit,
@@ -495,8 +497,9 @@ private fun VideoLayarPenuh(
                             tint = Color.White
                         )
                     }
-                    Slider(
-                        value = progresGeser ?: progress.coerceIn(0f, 1f),
+                    SliderProgresVideo(
+                        playbackProgress = playbackProgress,
+                        progresGeser = progresGeser,
                         onValueChange = { progresGeser = it },
                         onValueChangeFinished = {
                             progresGeser?.let(onSeek)
@@ -514,6 +517,23 @@ private fun VideoLayarPenuh(
             }
         }
     }
+}
+
+@Composable
+private fun SliderProgresVideo(
+    playbackProgress: StateFlow<PlayerProgressState>,
+    progresGeser: Float?,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    modifier: Modifier
+) {
+    val progress by playbackProgress.collectAsStateWithLifecycle()
+    Slider(
+        value = progresGeser ?: progress.fraction.coerceIn(0f, 1f),
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -697,15 +717,16 @@ private fun MainPlayerTitle(
 
 @Composable
 private fun CustomProgressBar(
-    progress: Float,
-    songDurationMs: Long,
+    playbackProgress: StateFlow<PlayerProgressState>,
     onSeek: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var isDragging by remember { mutableStateOf(false) }
     var dragProgress by remember { mutableFloatStateOf(0f) }
 
-    val activeProgress = if (isDragging) dragProgress else progress.coerceIn(0f, 1f)
+    val progress by playbackProgress.collectAsStateWithLifecycle()
+    val songDurationMs = progress.durationMs
+    val activeProgress = if (isDragging) dragProgress else progress.fraction.coerceIn(0f, 1f)
 
     val trackHeight = 7.dp
 
@@ -897,7 +918,7 @@ private val lyricStyle = androidx.compose.ui.text.TextStyle(
 @Composable
 private fun LyricsArea(
     state: LyricsUiState,
-    position: Long,
+    playbackProgress: StateFlow<PlayerProgressState>,
     animate: Boolean,
     seek: (Long) -> Unit
 ) {
@@ -925,6 +946,8 @@ private fun LyricsArea(
                     }
                 }
                 is LyricsUiState.Synced -> {
+                    val progress by playbackProgress.collectAsStateWithLifecycle()
+                    val position = progress.positionMs
                     val lines = state.lines
                     val active = remember(position, lines) { activeLyricIndex(lines, position) }
                     val target = active.coerceAtLeast(0)

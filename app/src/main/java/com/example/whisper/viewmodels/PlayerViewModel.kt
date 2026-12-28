@@ -83,8 +83,6 @@ enum class QueueSource {
 data class PlayerUiState(
     val currentSong: Song? = null,
     val isPlaying: Boolean = false,
-    val progress: Float = 0f, // 0f .. 1f
-    val currentPositionMs: Long = 0L,
     val queue: List<Song> = emptyList(),
     val isShuffle: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
@@ -105,6 +103,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    private val _playbackProgress = MutableStateFlow(PlayerProgressState())
+    internal val playbackProgress: StateFlow<PlayerProgressState> = _playbackProgress.asStateFlow()
 
     // TAMBAHAN: StateFlow untuk membaca status timer tidur dari SleepTimerManager
     val sleepTimerState: StateFlow<SleepTimerState> = SleepTimerManager.state
@@ -274,11 +275,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             historyTrackSongId = null
             historyRecordedForCurrent = false
 
+            _playbackProgress.value = PlayerProgressState(durationMs = matchedSong?.durationMs ?: 0L)
             _uiState.update {
                 it.copy(
                     currentSong = matchedSong,
-                    progress = 0f,
-                    currentPositionMs = 0L,
                     isBuffering = false,
                     itemVideo = adalahItemVideo(mediaItem),
                     punyaTrackVideo = mediaController?.currentTracks?.isTypeSelected(C.TRACK_TYPE_VIDEO) == true,
@@ -331,7 +331,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (playbackState == Player.STATE_ENDED) {
                 val state = _uiState.value
                 if (state.repeatMode == RepeatMode.OFF) {
-                    _uiState.update { it.copy(isPlaying = false, progress = 1f) }
+                    _playbackProgress.update { it.copy(fraction = 1f) }
+                    _uiState.update { it.copy(isPlaying = false) }
                 }
             }
         }
@@ -434,6 +435,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         loadLyricsForSong(matchedSong, pakaiIdAsli(currentItem))
 
+        if (matchedSong != null) _playbackProgress.update { it.copy(durationMs = matchedSong.durationMs) }
         _uiState.update {
             it.copy(
                 currentSong = matchedSong ?: it.currentSong,
@@ -472,18 +474,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         currentSong
                     }
 
-                    val progress = if (duration > 0L) {
-                        (currentPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-                    } else {
-                        0f
+                    _playbackProgress.update {
+                        it.copy(durationMs = updatedSong?.durationMs ?: 0L).atPosition(currentPosition, duration)
                     }
-
-                    _uiState.update {
-                        it.copy(
-                            currentSong = updatedSong,
-                            progress = progress,
-                            currentPositionMs = currentPosition
-                        )
+                    if (updatedSong != currentSong) {
+                        _uiState.update { it.copy(currentSong = updatedSong) }
                     }
 
                     // Pelacak riwayat: catat saat minimal min(30000ms, 50% durasi) telah terdengar
@@ -626,13 +621,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val targetSong = playableSongs[initialIndex]
         loadLyricsForSong(targetSong, pakaiAsli)
 
+        _playbackProgress.value = PlayerProgressState(durationMs = targetSong.durationMs)
         _uiState.update {
             it.copy(
                 queue = playableSongs,
                 indeksAktifAntrean = initialIndex,
                 currentSong = targetSong,
-                progress = 0f,
-                currentPositionMs = 0L,
                 isBuffering = true,
                 isRadioQueue = isRadio
             )
@@ -747,12 +741,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val currentQueue = _uiState.value.queue
         if (index !in currentQueue.indices) return
         val targetSong = currentQueue[index]
+        _playbackProgress.value = PlayerProgressState(durationMs = targetSong.durationMs)
         _uiState.update {
             it.copy(
                 currentSong = targetSong,
                 indeksAktifAntrean = index,
-                progress = 0f,
-                currentPositionMs = 0L,
                 isBuffering = true
             )
         }
@@ -906,14 +899,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (duration > 0L) {
                 val targetPosition = (progres.coerceIn(0f, 1f) * duration).toLong()
                 controller.seekTo(targetPosition)
-                _uiState.update {
-                    it.copy(
-                        progress = progres.coerceIn(0f, 1f),
-                        currentPositionMs = targetPosition
-                    )
+                _playbackProgress.update {
+                    it.copy(fraction = progres.coerceIn(0f, 1f), positionMs = targetPosition)
                 }
             } else {
-                _uiState.update { it.copy(progress = progres.coerceIn(0f, 1f)) }
+                _playbackProgress.update { it.copy(fraction = progres.coerceIn(0f, 1f)) }
             }
         }
     }
@@ -932,17 +922,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 currentSong?.durationMs ?: 0L
             }
-            val progress = if (duration > 0L) {
-                (targetMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-            _uiState.update {
-                it.copy(
-                    progress = progress,
-                    currentPositionMs = targetMs
-                )
-            }
+            _playbackProgress.update { it.atPosition(targetMs, duration) }
         }
     }
 

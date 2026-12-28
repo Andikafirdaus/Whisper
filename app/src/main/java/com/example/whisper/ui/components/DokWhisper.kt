@@ -54,8 +54,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.whisper.data.model.Song
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.whisper.ui.navigation.Screen
 import com.example.whisper.ui.screens.AbuSampulCari
+import com.example.whisper.viewmodels.PlayerProgressState
+import kotlinx.coroutines.flow.StateFlow
 import com.example.whisper.ui.theme.Motion
 import com.example.whisper.ui.theme.DarkAppColors
 
@@ -113,6 +116,14 @@ private val TabDok = listOf(
 )
 
 @Composable
+private fun ProgresDok(playbackProgress: StateFlow<PlayerProgressState>) {
+    val progress by playbackProgress.collectAsStateWithLifecycle()
+    Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(TinggiProgresDok).background(GarisDok)) {
+        Box(Modifier.fillMaxWidth(progress.fraction.coerceIn(0f, 1f)).height(TinggiProgresDok).background(TeksDok))
+    }
+}
+
+@Composable
 internal fun DokWhisper(
     keadaan: KeadaanDok,
     tampilkanNavigasi: Boolean,
@@ -120,7 +131,7 @@ internal fun DokWhisper(
     song: Song?,
     isPlaying: Boolean,
     isBuffering: Boolean,
-    progress: Float,
+    playbackProgress: StateFlow<PlayerProgressState>,
     shouldAnimate: Boolean,
     onOpenPlayer: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -155,9 +166,7 @@ internal fun DokWhisper(
                 onHeightChanged = onPlayerRowHeightChanged,
                 modifier = Modifier.fillMaxWidth()
             )
-            Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(TinggiProgresDok).background(GarisDok)) {
-                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(TinggiProgresDok).background(TeksDok))
-            }
+            ProgresDok(playbackProgress)
             if (tampilkanNavigasi) {
                 Spacer(Modifier.height(12.dp * penciutan))
             } else {

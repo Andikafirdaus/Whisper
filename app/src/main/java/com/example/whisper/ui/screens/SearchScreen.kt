@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,6 +83,7 @@ internal fun SearchScreen(
     val barisSaran = remember(searchQuery, suggestions, entitas) {
         susunSaranCampuran(searchQuery, suggestions, entitas.artis, entitas.lagu, entitas.album)
     }
+    val kunciSaran = remember(barisSaran) { kunciItemDaftar("saran", barisSaran, BarisSaran::identitasDaftar) }
     val onlineState by onlineSearchViewModel.uiState.collectAsStateWithLifecycle()
     val selectedCategory by onlineSearchViewModel.selectedCategory.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -249,7 +251,7 @@ internal fun SearchScreen(
                 }
                 TampilanCari.Saran -> {
                     if (barisSaran.isNotEmpty()) item("jarak_saran") { Spacer(Modifier.height(12.dp)) }
-                    items(barisSaran) { baris ->
+                    itemsIndexed(barisSaran, key = { index, _ -> kunciSaran[index] }) { _, baris ->
                         ItemSaranCari(baris, searchQuery, onKetuk = {
                             focusManager.clearFocus()
                             keyboard?.hide()

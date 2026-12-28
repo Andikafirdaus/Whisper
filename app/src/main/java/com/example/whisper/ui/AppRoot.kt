@@ -232,12 +232,14 @@ fun AppRoot(
     // Fungsi helper: apakah animasi harus aktif?
     val shouldAnimate = animationsEnabled
 
-    val isFavorite by playerViewModel.isFavorite(
-        playerState.currentSong ?: Song(id = "", title = "", artist = "")
-    ).collectAsStateWithLifecycle(initialValue = false)
+    val favoriteSong = playerState.currentSong ?: Song(id = "", title = "", artist = "")
+    val favoriteFlow = remember(playerViewModel, favoriteSong.getSongKey()) {
+        playerViewModel.isFavorite(favoriteSong)
+    }
+    val isFavorite by favoriteFlow.collectAsStateWithLifecycle(initialValue = false)
 
-    val rawRecentHistory by playerViewModel.historyRepository.getRecent(50)
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val historyFlow = remember(playerViewModel) { playerViewModel.historyRepository.getRecent(50) }
+    val rawRecentHistory by historyFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val recentlyPlayed = remember(rawRecentHistory) {
         rawRecentHistory.distinctBy { it.getSongKey() }.take(10)
     }
@@ -777,7 +779,7 @@ fun AppRoot(
                 song = playerState.currentSong,
                 isPlaying = playerState.isPlaying,
                 isBuffering = playerState.isBuffering,
-                progress = playerState.progress,
+                playbackProgress = playerViewModel.playbackProgress,
                 shouldAnimate = shouldAnimate,
                 onOpenPlayer = { animateExpansionTo(true, 0f) },
                 onTogglePlayPause = {
@@ -1105,8 +1107,7 @@ internal fun PlayerScreenContents(
         PlayerScreen(
             song = song,
             isPlaying = playerState.isPlaying,
-            progress = playerState.progress,
-            currentPositionMs = playerState.currentPositionMs,
+            playbackProgress = playerViewModel.playbackProgress,
             lyricsState = lyricsState,
             isBuffering = playerState.isBuffering,
             isLyricsEnabled = isLyricsEnabled,

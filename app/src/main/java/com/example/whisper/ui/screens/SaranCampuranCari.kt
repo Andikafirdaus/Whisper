@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.whisper.data.local.getSongKey
 import com.example.whisper.data.model.AlbumSearchResult
 import com.example.whisper.data.model.ArtistSearchResult
 import com.example.whisper.data.model.Song
@@ -31,6 +32,13 @@ internal sealed interface BarisSaran {
     data class Artis(val artis: ArtistSearchResult) : BarisSaran { override val nama get() = artis.name }
     data class Lagu(val lagu: Song) : BarisSaran { override val nama get() = lagu.title }
     data class Album(val album: AlbumSearchResult) : BarisSaran { override val nama get() = album.title }
+}
+
+internal fun BarisSaran.identitasDaftar(): String = when (this) {
+    is BarisSaran.Teks -> "teks:$nama"
+    is BarisSaran.Artis -> "artis:${artis.browseId}"
+    is BarisSaran.Lagu -> "lagu:${lagu.getSongKey()}"
+    is BarisSaran.Album -> "album:${album.browseId}"
 }
 
 internal fun susunSaranCampuran(

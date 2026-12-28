@@ -19,24 +19,31 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
+import com.example.whisper.data.local.getSongKey
 import com.example.whisper.data.model.Song
 import com.example.whisper.ui.components.LocalTinggiDok
 import com.example.whisper.viewmodels.LibraryUiState
 import com.example.whisper.viewmodels.PlayerViewModel
 import com.example.whisper.viewmodels.PlaylistViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun LibraryScreen(
@@ -71,50 +78,52 @@ fun LibraryScreen(
     )
     val dialogs = remember { DialogDaftarPutarState() }
     val playlists by playlistViewModel.playlists.collectAsState(initial = emptyList())
-    val rawFavorites by playerViewModel.getFavorites().collectAsState(initial = emptyList())
-    val rawHistory by playerViewModel.historyRepository.getRecent(100).collectAsState(initial = emptyList())
+    val favoriteFlow = remember(playerViewModel) { playerViewModel.getFavorites() }
+    val historyFlow = remember(playerViewModel) { playerViewModel.historyRepository.getRecent(100) }
+    val rawFavorites by favoriteFlow.collectAsState(initial = emptyList())
+    val rawHistory by historyFlow.collectAsState(initial = emptyList())
 
     val context = LocalContext.current
-    val favorites = remember(rawFavorites, context) {
-        rawFavorites.filter { song ->
-            if (!song.videoId.isNullOrBlank()) return@filter true
-            val uriStr = song.contentUri ?: return@filter false
-            try {
-                val uri = android.net.Uri.parse(uriStr)
-                context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
-            } catch (e: Exception) {
-                false
-            }
-        }
-    }
-    val history = remember(rawHistory, context) {
-        rawHistory.filter { song ->
-            if (!song.videoId.isNullOrBlank()) return@filter true
-            val uriStr = song.contentUri ?: return@filter false
-            try {
-                val uri = android.net.Uri.parse(uriStr)
-                context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
-            } catch (e: Exception) {
-                false
-            }
-        }
-    }
-    val localSongs = if (libraryState is LibraryUiState.Berisi) {
-        remember(libraryState.daftar, context) {
-            libraryState.daftar.filter { song ->
-                if (!song.videoId.isNullOrBlank()) return@filter true
-                val uriStr = song.contentUri ?: return@filter false
-                try {
-                    val uri = android.net.Uri.parse(uriStr)
-                    context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
-                } catch (e: Exception) {
-                    false
+    val rawLocalSongs = (libraryState as? LibraryUiState.Berisi)?.daftar.orEmpty()
+    val masukan by rememberUpdatedState(Triple(rawFavorites, rawHistory, rawLocalSongs))
+    val belumIzin = libraryState == LibraryUiState.BelumIzin
+    var validitas by remember(context, requiredPermission, belumIzin) { mutableStateOf(emptyMap<String, Boolean>()) }
+    LaunchedEffect(context, requiredPermission, belumIzin) {
+        val cache = mutableMapOf<String, Boolean>()
+        snapshotFlow { masukan }.collect { (favorit, riwayat, lokal) ->
+            val hasil = withContext(Dispatchers.IO) {
+                periksaMediaPustaka(favorit, cache) { uriStr ->
+                    try {
+                        val uri = android.net.Uri.parse(uriStr)
+                        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+                    } catch (e: Exception) {
+                        false
+                    }
                 }
+                periksaMediaPustaka(riwayat, cache) { uriStr ->
+                    try {
+                        val uri = android.net.Uri.parse(uriStr)
+                        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+                    } catch (e: Exception) {
+                        false
+                    }
+                }
+                periksaMediaPustaka(lokal, cache) { uriStr ->
+                    try {
+                        val uri = android.net.Uri.parse(uriStr)
+                        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+                    } catch (e: Exception) {
+                        false
+                    }
+                }
+                cache.toMap()
             }
+            validitas = hasil
         }
-    } else {
-        emptyList()
     }
+    val favorites = remember(rawFavorites, validitas) { saringMediaPustaka(rawFavorites, validitas) }
+    val history = remember(rawHistory, validitas) { saringMediaPustaka(rawHistory, validitas) }
+    val localSongs = remember(rawLocalSongs, validitas) { saringMediaPustaka(rawLocalSongs, validitas) }
 
     Column(Modifier.fillMaxSize().background(LatarPustaka).statusBarsPadding().padding(top = 8.dp)) {
         val aktif = tab
@@ -139,8 +148,12 @@ fun LibraryScreen(
                 if (history.isNotEmpty()) {
                     item {
                         JudulBagianPustaka("Terakhir diputar") { bukaTab(TabPustaka.RIWAYAT) }
+                        val riwayatDok = remember(history) { history.take(10) }
+                        val kunciRiwayat = remember(riwayatDok) { kunciItemDaftar("riwayat", riwayatDok, Song::getSongKey) }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(history.take(10)) { song -> KartuRiwayatPustaka(song) { onPlaySong(song, history) } }
+                            itemsIndexed(riwayatDok, key = { index, _ -> kunciRiwayat[index] }) { _, song ->
+                                KartuRiwayatPustaka(song) { onPlaySong(song, history) }
+                            }
                         }
                     }
                 }
