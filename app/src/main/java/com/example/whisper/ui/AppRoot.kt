@@ -130,6 +130,7 @@ import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import com.example.whisper.akun.StatusAkun
+import com.example.whisper.teman.TemanViewModel
 import com.example.whisper.together.ListenTogetherManager
 import com.example.whisper.together.TogetherStatus
 import com.example.whisper.together.UndanganMasuk
@@ -177,6 +178,7 @@ fun AppRoot(
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val lyricsState by playerViewModel.lyricsState.collectAsStateWithLifecycle()
     val undanganViewModel: UndanganViewModel = viewModel()
+    val temanViewModel: TemanViewModel = viewModel()
     val statusAkun by undanganViewModel.statusAkun.collectAsStateWithLifecycle()
     val undangan by undanganViewModel.masuk.collectAsStateWithLifecycle()
     val sibukUndangan by undanganViewModel.sibuk.collectAsStateWithLifecycle()
@@ -456,6 +458,7 @@ fun AppRoot(
                 composable(Screen.Together.route) {
                     TogetherScreen(
                         laguRuang = playerState.currentSong,
+                        temanViewModel = temanViewModel,
                         undanganViewModel = undanganViewModel,
                         undangan = undangan,
                         onGabungUndangan = gabungUndangan,
@@ -841,6 +844,8 @@ fun AppRoot(
                     }
             ) {
                 PlayerScreenContents(
+                    isAutoRadioEnabled = isAutoRadioEnabled,
+                    autoMixEnabled = autoMixEnabled,
                     playerState = playerState,
                     lyricsState = lyricsState,
                     isLyricsEnabled = isLyricsEnabled,
@@ -849,13 +854,9 @@ fun AppRoot(
                     expansion = { expansion.value },
                     requestNotificationPermissionIfNeeded = requestNotificationPermissionIfNeeded,
                     playerViewModel = playerViewModel,
+                    temanViewModel = temanViewModel,
+                    undanganViewModel = undanganViewModel,
                     onPlayerClose = { animateExpansionTo(false, 0f) },
-                    onOpenTogether = {
-                        animateExpansionTo(false, 0f)
-                        if (currentRoute != Screen.Together.route) {
-                            navController.navigate(Screen.Together.route) { launchSingleTop = true }
-                        }
-                    },
                     onOpenSettings = {
                         animateExpansionTo(false, 0f)
                         openSettings()
@@ -1080,7 +1081,9 @@ fun AppRoot(
 }
 
 @Composable
-fun PlayerScreenContents(
+internal fun PlayerScreenContents(
+    isAutoRadioEnabled: Boolean,
+    autoMixEnabled: Boolean,
     playerState: com.example.whisper.viewmodels.PlayerUiState,
     lyricsState: com.example.whisper.data.model.LyricsUiState,
     isLyricsEnabled: Boolean,
@@ -1089,8 +1092,9 @@ fun PlayerScreenContents(
     expansion: () -> Float = { 1f },
     requestNotificationPermissionIfNeeded: () -> Unit,
     playerViewModel: PlayerViewModel,
+    temanViewModel: TemanViewModel,
+    undanganViewModel: UndanganViewModel,
     onPlayerClose: () -> Unit,
-    onOpenTogether: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAddToPlaylist: () -> Unit,
     onNavigateToArtist: (String) -> Unit,
@@ -1112,6 +1116,11 @@ fun PlayerScreenContents(
             isFavorite = isFavorite,
             queue = playerState.queue,
             isRadioQueue = playerState.isRadioQueue,
+            queueIndex = playerState.indeksAktifAntrean,
+            isAutoRadioEnabled = isAutoRadioEnabled,
+            autoMixEnabled = autoMixEnabled,
+            onToggleAutoRadio = { playerViewModel.setAutoRadioEnabled(!playerViewModel.isAutoRadioEnabled.value) },
+            onToggleAutoMix = { playerViewModel.setAutoMixEnabled(!playerViewModel.autoMixEnabled.value) },
             animationsEnabled = animationsEnabled,
             itemVideo = playerState.itemVideo,
             punyaTrackVideo = playerState.punyaTrackVideo,
@@ -1136,11 +1145,13 @@ fun PlayerScreenContents(
             onToggleFavorite = { playerViewModel.toggleFavorite(song) },
             onJumpToQueue = playerViewModel::lompatKeAntrean,
             onRemoveFromQueue = playerViewModel::hapusDariAntrean,
+            onMoveInQueue = playerViewModel::pindahLaguAntrean,
             onClearQueue = playerViewModel::bersihkanAntrean,
             onOpenAddToPlaylist = onOpenAddToPlaylist,
             onNavigateToArtist = onNavigateToArtist,
             onNavigateToAlbum = onNavigateToAlbum,
-            onOpenTogether = onOpenTogether,
+            temanViewModel = temanViewModel,
+            undanganViewModel = undanganViewModel,
             onOpenSettings = onOpenSettings
         )
     }

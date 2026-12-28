@@ -17,6 +17,8 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.media3.session.SessionResult
+import android.os.Bundle
 import com.example.whisper.data.local.AppDatabase
 import com.example.whisper.data.local.getSongKey
 import com.example.whisper.data.model.JenisLagu
@@ -91,7 +93,8 @@ data class PlayerUiState(
     val itemVideo: Boolean = false,
     val punyaTrackVideo: Boolean = false,
     val lebarVideo: Int = 0,
-    val tinggiVideo: Int = 0
+    val tinggiVideo: Int = 0,
+    val indeksAktifAntrean: Int = -1
 )
 
 /**
@@ -298,6 +301,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_POSITION_DISCONTINUITY)) {
+                _uiState.update {
+                    it.copy(indeksAktifAntrean = indeksAktifAntrean(it.queue,
+                        player.currentMediaItemIndex, player.currentMediaItem?.mediaId))
+                }
+            }
+        }
+
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             _uiState.update { it.copy(isShuffle = shuffleModeEnabled) }
         }
@@ -424,6 +437,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 currentSong = matchedSong ?: it.currentSong,
+                indeksAktifAntrean = indeksAktifAntrean(it.queue, controller.currentMediaItemIndex, currentMediaId),
                 isPlaying = controller.isPlaying,
                 isShuffle = controller.shuffleModeEnabled,
                 repeatMode = repeatMode,
@@ -615,6 +629,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 queue = playableSongs,
+                indeksAktifAntrean = initialIndex,
                 currentSong = targetSong,
                 progress = 0f,
                 currentPositionMs = 0L,
@@ -735,6 +750,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 currentSong = targetSong,
+                indeksAktifAntrean = index,
                 progress = 0f,
                 currentPositionMs = 0L,
                 isBuffering = true
@@ -753,17 +769,57 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /**
      * Menghapus lagu pada indeks tertentu dari antrean.
      */
-    fun hapusDariAntrean(index: Int) {
-        val currentQueue = _uiState.value.queue
-        if (index !in currentQueue.indices) return
-        val updatedQueue = currentQueue.toMutableList()
-        updatedQueue.removeAt(index)
-        _uiState.update { it.copy(queue = updatedQueue) }
-        withController { controller ->
-            if (index < controller.mediaItemCount) {
-                controller.removeMediaItem(index)
-            }
+    fun pindahLaguAntrean(aktif: Int, snapshot: List<Song>, dari: Int, ke: Int, selesai: (Boolean) -> Unit) {
+        val controller = mediaController
+        val asal = indeksAbsolutAntrean(aktif, snapshot.size, dari)
+        val tujuan = indeksAbsolutAntrean(aktif, snapshot.size, ke)
+        val command = MusicService.PINDAH_ANTREAN
+        if (controller == null || asal == null || tujuan == null || _uiState.value.queue != snapshot ||
+            !controller.isSessionCommandAvailable(command)) {
+            selesai(false)
+            return
         }
+        if (asal == tujuan) {
+            selesai(true)
+            return
+        }
+        val urutan = ArrayList(snapshot.map { if (it.contentUri.isNullOrEmpty()) it.videoId ?: it.id else it.id })
+        val args = Bundle().apply {
+            putInt("aktif", aktif)
+            putInt("dari", asal)
+            putInt("ke", tujuan)
+            putStringArrayList("urutan", urutan)
+        }
+        val generasi = queueGeneration
+        val future = controller.sendCustomCommand(command, args)
+        future.addListener({
+            val berhasil = try {
+                future.get().resultCode == SessionResult.RESULT_SUCCESS
+            } catch (_: Exception) {
+                false
+            }
+            val state = _uiState.value
+            // Radio mungkin sudah menambah item di ekor selama perintah diproses.
+            val diterapkan = berhasil && generasi == queueGeneration && state.queue.take(snapshot.size) == snapshot
+            if (diterapkan) {
+                _uiState.update { it.copy(queue = urutanSetelahPindah(it.queue, asal, tujuan)) }
+            }
+            selesai(diterapkan)
+        }, ContextCompat.getMainExecutor(getApplication()))
+    }
+
+    fun hapusDariAntrean(index: Int, lagu: Song): Boolean {
+        val controller = mediaController ?: return false
+        val currentQueue = _uiState.value.queue
+        val aktif = indeksAktifAntrean(currentQueue, controller.currentMediaItemIndex, controller.currentMediaItem?.mediaId)
+        if (!bolehHapusAntrean(currentQueue, aktif, index, lagu) ||
+            !controller.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS) ||
+            controller.mediaItemCount != currentQueue.size) return false
+        val mediaId = controller.getMediaItemAt(index).mediaId
+        if (mediaId != lagu.id && mediaId != lagu.videoId) return false
+        _uiState.update { it.copy(queue = currentQueue.toMutableList().apply { removeAt(index) }) }
+        controller.removeMediaItem(index)
+        return true
     }
 
     /**
@@ -777,7 +833,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     (!it.videoId.isNullOrBlank() && it.videoId == currentSong.videoId)
         }.takeIf { it != -1 } ?: 0
 
-        _uiState.update { it.copy(queue = listOf(currentSong)) }
+        _uiState.update { it.copy(queue = listOf(currentSong), indeksAktifAntrean = 0) }
 
         withController { controller ->
             val count = controller.mediaItemCount

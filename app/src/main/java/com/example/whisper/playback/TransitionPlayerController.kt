@@ -142,6 +142,13 @@ class TransitionPlayerController(
 
     fun currentPosition(): Long = deck?.currentPosition ?: 0L
 
+    fun buangPersiapanStandby() {
+        prepareJob?.cancel()
+        prepareJob = null
+        pendingOnFailure = null
+        stop()
+    }
+
     fun stop() {
         deck?.stop()
     }

@@ -84,6 +84,7 @@ fun AlbumArt(
             AsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(song.thumbnailUrl)
+                    .apply { if (customSizePx != null) size(customSizePx) }
                     .crossfade(180)
                     .build(),
                 contentDescription = "Sampul ${song.title}",

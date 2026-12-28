@@ -122,6 +122,8 @@ import com.example.whisper.data.model.Song
 import com.example.whisper.data.remote.DAFTAR_TINGGI_VIDEO
 import com.example.whisper.data.remote.labelKualitas
 import com.example.whisper.data.remote.labelKualitasAktual
+import com.example.whisper.teman.TemanViewModel
+import com.example.whisper.together.UndanganViewModel
 import com.example.whisper.together.ListenTogetherManager
 import com.example.whisper.together.TogetherStatus
 import com.example.whisper.ui.components.AlbumArt
@@ -148,7 +150,7 @@ private val PlayerOutline = Color(0xFF2C2C32)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlayerScreen(
+internal fun PlayerScreen(
     song: Song,
     isPlaying: Boolean,
     progress: Float,
@@ -161,6 +163,11 @@ fun PlayerScreen(
     isFavorite: Boolean = false,
     queue: List<Song> = emptyList(),
     isRadioQueue: Boolean = false,
+    queueIndex: Int,
+    isAutoRadioEnabled: Boolean,
+    autoMixEnabled: Boolean,
+    onToggleAutoRadio: () -> Unit,
+    onToggleAutoMix: () -> Unit,
     animationsEnabled: Boolean = true,
     itemVideo: Boolean,
     punyaTrackVideo: Boolean,
@@ -181,12 +188,14 @@ fun PlayerScreen(
     onChangeRepeatMode: () -> Unit,
     onToggleFavorite: () -> Unit = {},
     onJumpToQueue: (Int) -> Unit = {},
-    onRemoveFromQueue: (Int) -> Unit = {},
+    onRemoveFromQueue: (Int, Song) -> Boolean,
+    onMoveInQueue: (Int, List<Song>, Int, Int, (Boolean) -> Unit) -> Unit,
     onClearQueue: () -> Unit = {},
     onOpenAddToPlaylist: () -> Unit = {},
     onNavigateToArtist: (String) -> Unit = {},
     onNavigateToAlbum: (String) -> Unit = {},
-    onOpenTogether: () -> Unit,
+    temanViewModel: TemanViewModel,
+    undanganViewModel: UndanganViewModel,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -246,7 +255,7 @@ fun PlayerScreen(
                     val density = LocalDensity.current
                     var titleHeight by remember { mutableIntStateOf(0) }
                     val titleDp = with(density) { titleHeight.toDp() }.coerceAtLeast(52.dp)
-                    val titleTop = (maxHeight - titleDp - 2.dp).coerceAtLeast(0.dp)
+                    val titleTop = (maxHeight - titleDp - 26.dp).coerceIn(0.dp, maxWidth + 120.dp)
                     val headerHeight = with(density) { 38.sp.toDp().coerceAtLeast(48.dp) }
                     val headerBottom = headerTop + headerHeight
                     val expanded = expansion() >= 0.99f
@@ -266,10 +275,12 @@ fun PlayerScreen(
                         }
                     } else if (!layarPenuh) {
                         val fullWidth = maxWidth
-                        val fullHeight = titleTop + 8.dp
+                        val fullHeight = minOf(fullWidth, titleTop + 8.dp)
                         val thumbnailTop = headerTop + (headerHeight - 48.dp) / 2
+                        val coverSong = remember(song) { song.copy(thumbnailUrl = urlSampulPemutar(song.thumbnailUrl)) }
                         AlbumArt(
-                            song = song,
+                            song = coverSong,
+                            fallbackColor = PlayerOutline,
                             sizeDp = 600.dp,
                             customSizePx = 1200,
                             shape = RoundedCornerShape(0.dp),
@@ -343,10 +354,16 @@ fun PlayerScreen(
                                     LyricsArea(lyricsState, currentPositionMs,
                                         animationsEnabled, onSeekToPosition)
                                 }
-                                PlayerPanel.Together -> TogetherContent(onOpenTogether, onOpenSettings)
+                                PlayerPanel.Together -> TogetherContent(temanViewModel, undanganViewModel, onOpenSettings)
                                 PlayerPanel.Queue -> QueueContent(
-                                    song, queue, isRadioQueue, onJumpToQueue,
-                                    onRemoveFromQueue, onClearQueue, Modifier.fillMaxSize()
+                                    currentIndex = queueIndex, queue = queue, isRadioQueue = isRadioQueue,
+                                    isShuffle = isShuffle, repeatMode = repeatMode,
+                                    isAutoRadioEnabled = isAutoRadioEnabled, autoMixEnabled = autoMixEnabled,
+                                    onToggleShuffle = onToggleShuffle, onChangeRepeatMode = onChangeRepeatMode,
+                                    onToggleAutoRadio = onToggleAutoRadio, onToggleAutoMix = onToggleAutoMix,
+                                    onJumpTo = onJumpToQueue, onRemove = onRemoveFromQueue, onClearQueue = onClearQueue,
+                                    bolehPindah = together.status == TogetherStatus.TidakTerhubung,
+                                    onMove = onMoveInQueue
                                 )
                                 PlayerPanel.Cover -> Unit
                             }
@@ -357,14 +374,16 @@ fun PlayerScreen(
                     CustomProgressBar(progress, song.durationMs, onSeek)
                     Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly) {
-                        IconButton(onClick = onPrevious) {
-                            Icon(IkonPemutar.Sebelumnya, "Sebelumnya", Modifier.size(34.dp), tint = PlayerForeground)
+                        horizontalArrangement = Arrangement.spacedBy(if (compact) 28.dp else 26.dp, Alignment.CenterHorizontally)) {
+                        val skipTarget = if (compact) Modifier else Modifier.size(64.dp)
+                        val skipIcon = Modifier.size(if (compact) 34.dp else 44.dp)
+                        IconButton(onClick = onPrevious, modifier = skipTarget) {
+                            Icon(IkonPemutar.Sebelumnya, "Sebelumnya", skipIcon, tint = PlayerForeground)
                         }
                         BigPlayPauseButton(isPlaying = isPlaying, isBuffering = isBuffering,
-                            onClick = onTogglePlayPause)
-                        IconButton(onClick = onNext) {
-                            Icon(IkonPemutar.Berikutnya, "Berikutnya", Modifier.size(34.dp), tint = PlayerForeground)
+                            onClick = onTogglePlayPause, compact = compact)
+                        IconButton(onClick = onNext, modifier = skipTarget) {
+                            Icon(IkonPemutar.Berikutnya, "Berikutnya", skipIcon, tint = PlayerForeground)
                         }
                     }
                     Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
@@ -688,7 +707,7 @@ private fun CustomProgressBar(
 
     val activeProgress = if (isDragging) dragProgress else progress.coerceIn(0f, 1f)
 
-    val trackHeight = 5.dp
+    val trackHeight = 7.dp
 
     Column(modifier = modifier.fillMaxWidth()) {
         BoxWithConstraints(
@@ -752,7 +771,7 @@ private fun CustomProgressBar(
                     .background(PlayerForeground)
             )
 
-            val thumbSize = if (isDragging) 18.dp else 14.dp
+            val thumbSize = if (isDragging) 22.dp else 18.dp
             Box(
                 modifier = Modifier
                     .offset { IntOffset((widthPx * activeProgress - thumbSize.toPx() / 2).roundToInt(), 0) }
@@ -795,15 +814,16 @@ private fun BigPlayPauseButton(
     isPlaying: Boolean,
     isBuffering: Boolean = false,
     onClick: () -> Unit,
+    compact: Boolean,
     modifier: Modifier = Modifier
 ) {
-    IconButton(onClick = onClick, modifier = modifier.size(76.dp)
+    IconButton(onClick = onClick, modifier = modifier.size(if (compact) 76.dp else 88.dp)
         .background(PlayerForeground, CircleShape)) {
         if (isBuffering) {
             CircularProgressIndicator(Modifier.size(34.dp), color = PlayerBackground, strokeWidth = 2.5.dp)
         } else {
             Icon(if (isPlaying) IkonPemutar.Jeda else IkonPemutar.Putar,
-                if (isPlaying) "Jeda" else "Putar", Modifier.size(38.dp), tint = PlayerBackground)
+                if (isPlaying) "Jeda" else "Putar", Modifier.size(if (compact) 38.dp else 44.dp), tint = PlayerBackground)
         }
     }
 }
@@ -868,9 +888,9 @@ private fun PlayerActions(
 private val lyricStyle = androidx.compose.ui.text.TextStyle(
     fontFamily = FontFamily(Font(R.font.inter_bold, FontWeight.Bold)),
     fontWeight = FontWeight.Bold,
-    fontSize = 26.sp,
-    lineHeight = 34.sp,
-    letterSpacing = (-0.6).sp,
+    fontSize = 32.sp,
+    lineHeight = 38.sp,
+    letterSpacing = (-0.7).sp,
     color = PlayerForeground
 )
 
@@ -899,7 +919,7 @@ private fun LyricsArea(
                 is LyricsUiState.Plain -> {
                     val lines = remember(state.text) { state.text.lines().filter { it.isNotBlank() } }
                     LazyColumn(Modifier.fillMaxSize().panelContentFade(),
-                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 42.dp),
+                        contentPadding = PaddingValues(horizontal = 28.dp, vertical = 42.dp),
                         verticalArrangement = Arrangement.spacedBy(22.dp)) {
                         items(lines.size) { i -> Text(lines[i], style = lyricStyle) }
                     }
@@ -919,7 +939,7 @@ private fun LyricsArea(
                         }
                     }
                     LazyColumn(Modifier.fillMaxSize().panelContentFade(), state = list,
-                        contentPadding = PaddingValues(start = 24.dp, end = 24.dp,
+                        contentPadding = PaddingValues(start = 28.dp, end = 28.dp,
                             top = anchor, bottom = maxHeight - anchor),
                         verticalArrangement = Arrangement.spacedBy(22.dp)) {
                         itemsIndexed(lines) { i, line ->

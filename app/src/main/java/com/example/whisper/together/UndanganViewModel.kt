@@ -39,6 +39,19 @@ internal class UndanganViewModel(private val aplikasi: Application) : AndroidVie
     private val _pesan = MutableStateFlow<String?>(null)
     val pesan = _pesan.asStateFlow()
 
+    private fun siapkanNamaAkun() {
+        val nama = (statusAkun.value as? StatusAkun.Masuk)?.nama.orEmpty().trim()
+        if (nama.isNotEmpty()) TogetherPreferences(aplikasi).nickname = nama
+    }
+
+    fun mulaiBareng() = proses { uidSaya ->
+        if (ruang.uiState.value.kodeAktif() != null) return@proses
+        periksaAkun(uidSaya)
+        siapkanNamaAkun()
+        ruang.createRoom(aplikasi)
+        tungguRuang()
+    }
+
     fun ajak(uid: String, temanOnline: Boolean) {
         if (putuskanBolehAjak(temanOnline, uid in sudahDiajak.value, sibuk.value) != IzinAjak.Boleh) return
         proses(uid) { uidSaya ->
@@ -46,6 +59,8 @@ internal class UndanganViewModel(private val aplikasi: Application) : AndroidVie
                 throw GalatDatabase("Tidak ada koneksi internet.")
             }
             val kode = ruang.uiState.value.kodeAktif() ?: run {
+                periksaAkun(uidSaya)
+                siapkanNamaAkun()
                 ruang.createRoom(aplikasi)
                 tungguRuang()?.kodeAktif() ?: throw GalatDatabase("Ruang tidak dapat dibuat. Coba lagi nanti.")
             }
@@ -73,6 +88,7 @@ internal class UndanganViewModel(private val aplikasi: Application) : AndroidVie
             }
             ruang.leaveRoom(aplikasi)
         }
+        siapkanNamaAkun()
         ruang.joinRoom(aplikasi, kode)
         if (tungguRuang()?.kodeAktif() != kode) throw GalatDatabase(PESAN_RUANG_HILANG)
     }
