@@ -82,17 +82,13 @@ import com.example.whisper.ui.screens.AlbumScreen
 import com.example.whisper.ui.screens.ArtistReleasesScreen
 import com.example.whisper.ui.screens.ArtistScreen
 import com.example.whisper.ui.screens.ArtistSongsScreen
-import com.example.whisper.ui.screens.FavoritesListScreen
-import com.example.whisper.ui.screens.HistoryListScreen
 import com.example.whisper.ui.screens.HomeScreen
 import com.example.whisper.ui.screens.CreditScreen
 import com.example.whisper.ui.screens.LibraryScreen
-import com.example.whisper.ui.screens.LocalDeviceSongsScreen
 import com.example.whisper.ui.screens.MoodScreen
 import com.example.whisper.ui.screens.OnlinePlaylistScreen
 import com.example.whisper.ui.screens.PlayerScreen
 import com.example.whisper.ui.screens.PlaylistScreen
-import com.example.whisper.ui.screens.PlaylistsListScreen
 import com.example.whisper.ui.screens.SearchScreen
 import com.example.whisper.ui.screens.SettingsScreen
 import com.example.whisper.ui.screens.TogetherScreen
@@ -405,54 +401,6 @@ fun AppRoot(
                             navController.navigate(Screen.DaftarPutar.createRoute(playlistId))
                         },
                         onOpenSettings = openSettings
-                    )
-                }
-
-                composable(Screen.LaguDiHP.route) {
-                    LocalDeviceSongsScreen(
-                        libraryState = libraryState,
-                        requiredPermission = libraryViewModel.getRequiredPermission(),
-                        onPermissionGranted = libraryViewModel::muat,
-                        onPlaySong = handlePlaySong,
-                        onOpenAddToPlaylist = {
-                            isFromPlayerOptions = false
-                            songForOptions = it
-                        },
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-
-                composable(Screen.DaftarPutarList.route) {
-                    PlaylistsListScreen(
-                        playlistViewModel = playlistViewModel,
-                        onNavigateToPlaylist = { playlistId ->
-                            navController.navigate(Screen.DaftarPutar.createRoute(playlistId))
-                        },
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-
-                composable(Screen.LaguDisukai.route) {
-                    FavoritesListScreen(
-                        playerViewModel = playerViewModel,
-                        onPlaySong = handlePlaySong,
-                        onOpenAddToPlaylist = {
-                            isFromPlayerOptions = false
-                            songForOptions = it
-                        },
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-
-                composable(Screen.RiwayatPutar.route) {
-                    HistoryListScreen(
-                        playerViewModel = playerViewModel,
-                        onPlaySong = handlePlaySong,
-                        onOpenAddToPlaylist = {
-                            isFromPlayerOptions = false
-                            songForOptions = it
-                        },
-                        onBack = { navController.popBackStack() }
                     )
                 }
 

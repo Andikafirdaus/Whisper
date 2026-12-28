@@ -34,8 +34,4 @@ sealed class Screen(val route: String, val title: String) {
         fun createRoute(browseId: String): String = "online_playlist/$browseId"
     }
 
-    data object LaguDiHP : Screen("lagu_di_hp", "Lagu di HP")
-    data object DaftarPutarList : Screen("daftar_putar_list", "Daftar putar")
-    data object LaguDisukai : Screen("lagu_disukai", "Lagu disukai")
-    data object RiwayatPutar : Screen("riwayat_putar", "Riwayat")
 }
