@@ -28,21 +28,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.example.whisper.data.model.Song
-import com.example.whisper.utils.formatDurasi
 import com.example.whisper.ui.theme.Accent
 import com.example.whisper.ui.theme.Surface
 import com.example.whisper.ui.theme.SurfaceHigh
 import com.example.whisper.ui.theme.TextMuted
 import com.example.whisper.ui.theme.TextPrimary
 import com.example.whisper.ui.theme.TextSecondary
-import java.util.Locale
+import com.example.whisper.utils.formatDurasi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -269,7 +266,7 @@ fun QueueContent(
         }
     } else emptyList()
 
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 28.dp)) {
+    Column(modifier = modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -287,13 +284,6 @@ fun QueueContent(
             }
         }
 
-        if (currentSong != null) {
-            Text("Sedang diputar", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                color = TextSecondary, modifier = Modifier.padding(bottom = 6.dp))
-            QueueSongRow(currentSong, true, {}, null, showDragHandle = false, showEqualizer = true)
-            Spacer(Modifier.height(18.dp))
-        }
-
         Text("Berikutnya (${upcomingItems.size})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
             color = TextSecondary, modifier = Modifier.padding(bottom = 6.dp))
         if (upcomingItems.isEmpty()) {
@@ -304,12 +294,12 @@ fun QueueContent(
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 120.dp)
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
             ) {
                 itemsIndexed(upcomingItems, key = { _, (index, song) ->
-                    song.videoId?.takeIf { it.isNotBlank() } ?: song.id.ifBlank { "queue_$index" }
+                    "queue_${index}_${song.videoId ?: song.id}"
                 }) { _, (actualIndex, song) ->
-                    QueueSongRow(song, false, { onJumpTo(actualIndex) }, { onRemove(actualIndex) }, showDragHandle = true)
+                    QueueSongRow(song, false, { onJumpTo(actualIndex) }, { onRemove(actualIndex) })
                 }
             }
         }
@@ -322,7 +312,6 @@ private fun QueueSongRow(
     isCurrent: Boolean,
     onItemClick: () -> Unit,
     onRemove: (() -> Unit)?,
-    showDragHandle: Boolean = false,
     showEqualizer: Boolean = false
 ) {
     Row(
@@ -334,40 +323,7 @@ private fun QueueSongRow(
             .padding(horizontal = 10.dp, vertical = if (isCurrent) 10.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (showDragHandle) {
-            Text(
-                text = "⋮⋮",
-                fontSize = 16.sp,
-                color = TextMuted,
-                modifier = Modifier.padding(end = 8.dp)
-            )
-        }
-
-        // Sampul
-        Box(
-            modifier = Modifier
-                .size(if (isCurrent) 60.dp else 60.dp)
-                .clip(RoundedCornerShape(if (isCurrent) 10.dp else 9.dp))
-                .background(SurfaceHigh),
-            contentAlignment = Alignment.Center
-        ) {
-            val thumb = song.thumbnailUrl
-            if (!thumb.isNullOrBlank()) {
-                AsyncImage(
-                    model = thumb,
-                    contentDescription = song.title,
-                    modifier = Modifier.size(60.dp),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Text(
-                    text = song.title.take(1).uppercase(Locale.ROOT),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextMuted
-                )
-            }
-        }
+        AlbumArt(song, Modifier.size(48.dp), RoundedCornerShape(10.dp), sizeDp = 48.dp)
 
         Spacer(modifier = Modifier.width(12.dp))
 
@@ -411,7 +367,7 @@ private fun QueueSongRow(
         if (onRemove != null) {
             IconButton(
                 onClick = onRemove,
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = AppIcons.Delete,
@@ -423,4 +379,3 @@ private fun QueueSongRow(
         }
     }
 }
-
