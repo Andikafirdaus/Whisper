@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.whisper.data.local.GenreCoverCache
+import com.example.whisper.data.local.SampulSuasana
 import com.example.whisper.data.model.AlbumSearchResult
 import com.example.whisper.data.model.ArtistSearchResult
 import com.example.whisper.data.model.MoodData
@@ -51,9 +52,8 @@ private val urutanKategoriCari = listOf(
 )
 
 @Composable
-fun SearchScreen(
-    initialMood: String? = null,
-    onMoodConsumed: () -> Unit = {},
+internal fun SearchScreen(
+    sampulSuasana: Map<String, SampulSuasana>,
     onPlaySong: (Song, List<Song>) -> Unit = { _, _ -> },
     onNavigateToArtist: (String) -> Unit = {},
     onNavigateToAlbum: (String) -> Unit = {},
@@ -133,12 +133,6 @@ fun SearchScreen(
     }
 
     BackHandler(enabled = aktif, onBack = ::batal)
-    LaunchedEffect(initialMood) {
-        if (!initialMood.isNullOrBlank()) {
-            cari(initialMood)
-            onMoodConsumed()
-        }
-    }
     LaunchedEffect(aktif) {
         if (aktif && !sudahMencari) {
             focusRequester.requestFocus()
@@ -223,7 +217,8 @@ fun SearchScreen(
             when (tampilan) {
                 TampilanCari.Jelajah -> {
                     item("kolom_cari") { TombolKolomCari { aktif = true } }
-                    bagianJelajah(rekomendasiSiapPutar, searchHistory, sampulGenre, ::cari, onPlaySong)
+                    bagianJelajah(rekomendasiSiapPutar, searchHistory, sampulGenre, sampulSuasana,
+                        ::cari, onMoodSelected, onPlaySong)
                     artisUntukmu(artis, onNavigateToArtist)
                     tanggaLaguCari(tangga, onPlaySong, onOpenAddToPlaylist)
                     rilisBaruCari(rilis, onNavigateToAlbum)

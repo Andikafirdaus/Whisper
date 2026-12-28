@@ -33,7 +33,9 @@ import com.example.whisper.ui.components.ThumbnailArt
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import com.example.whisper.data.local.MoodCoverCache
 import com.example.whisper.data.local.SampulGenre
+import com.example.whisper.data.local.SampulSuasana
 import com.example.whisper.data.model.AlbumSearchResult
 import androidx.compose.ui.text.style.TextAlign
 
@@ -52,7 +54,9 @@ internal fun LazyListScope.bagianJelajah(
     rekomendasi: List<Song>,
     riwayat: List<String>,
     sampul: Map<String, SampulGenre>,
+    sampulSuasana: Map<String, SampulSuasana>,
     onCari: (String) -> Unit,
+    onMoodSelected: (String) -> Unit,
     onPutar: (Song, List<Song>) -> Unit
 ) {
     rekomendasi.firstOrNull()?.let { lagu ->
@@ -60,24 +64,15 @@ internal fun LazyListScope.bagianJelajah(
     }
     item("judul_suasana") { JudulCari("Suasana") }
     item("suasana") {
-        val suasana = listOf(
-            "Santai" to IkonCari.Santai, "Semangat" to IkonCari.Semangat,
-            "Fokus" to IkonCari.Fokus, "Sedih" to IkonCari.Sedih
-        )
+        val suasana = listOf("santai", "semangat", "fokus", "sedih")
         LazyRow(
             contentPadding = PaddingValues(horizontal = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(suasana) { (nama, ikon) ->
-                Column(
-                    Modifier.size(112.dp, 92.dp).kartuCari(20).clickable(role = Role.Button) {
-                        onCari("lagu ${nama.lowercase()}")
-                    }.padding(14.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Icon(ikon, null, Modifier.size(24.dp), tint = TeksCari)
-                    LabelCari(nama)
-                }
+            items(suasana, key = { it }) { id ->
+                val indeks = MoodCoverCache.moods.indexOfFirst { it.id == id }
+                val mood = MoodCoverCache.moods[indeks]
+                MoodHeroCard(indeks, mood.title, sampulSuasana[id]) { onMoodSelected(mood.title) }
             }
         }
     }

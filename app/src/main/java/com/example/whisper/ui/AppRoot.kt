@@ -41,6 +41,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -64,6 +65,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.whisper.data.local.MoodCoverCache
 import com.example.whisper.data.local.getSongKey
 import com.example.whisper.data.model.Song
 import com.example.whisper.ui.components.AddToPlaylistSheet
@@ -151,6 +153,9 @@ fun AppRoot(
 ) {
     val homeViewModel: HomeViewModel = viewModel()
     val context = LocalContext.current
+    val sampulSuasana by produceState(emptyMap(), context) {
+        value = MoodCoverCache.loadAll(context)
+    }
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: Screen.Beranda.route
@@ -250,7 +255,6 @@ fun AppRoot(
     var songForAddToPlaylist by remember { mutableStateOf<Song?>(null) }
     var showTimerSheet by remember { mutableStateOf(false) }
 
-    var pendingMood by remember { mutableStateOf<String?>(null) }
 
     var hasRequestedNotificationPermission by rememberSaveable { mutableStateOf(false) }
 
@@ -358,6 +362,7 @@ fun AppRoot(
                 composable(Screen.Beranda.route) {
                     HomeScreen(
                         homeViewModel = homeViewModel,
+                        sampulSuasana = sampulSuasana,
                         recentlyPlayed = recentlyPlayed,
                         onPlaySong = handlePlaySong,
                         onOpenAddToPlaylist = {
@@ -365,7 +370,6 @@ fun AppRoot(
                             songForOptions = it
                         },
                         onOpenSearch = {
-                            pendingMood = null
                             navController.navigate(Screen.Cari.route) {
                                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                                 launchSingleTop = true
@@ -373,12 +377,7 @@ fun AppRoot(
                             }
                         },
                         onSelectMood = { mood ->
-                            pendingMood = mood
-                            navController.navigate(Screen.Cari.route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                            navController.navigate(Screen.Mood.createRoute(mood))
                         },
                         onOpenSettings = openSettings,
                         onNavigateToPlaylist = { browseId ->
@@ -470,9 +469,8 @@ fun AppRoot(
                     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
                     SearchScreen(
                         rekomendasi = homeState.forYouSongs,
+                        sampulSuasana = sampulSuasana,
                         laguDiputar = playerState.currentSong.takeIf { playerState.isPlaying },
-                        initialMood = pendingMood,
-                        onMoodConsumed = { pendingMood = null },
                         onPlaySong = handlePlaySong,
                         onNavigateToArtist = { browseId ->
                             navController.navigate(Screen.Artis.createRoute(browseId))
@@ -494,6 +492,7 @@ fun AppRoot(
                     val moodName = backStackEntry.arguments?.getString("moodName") ?: return@composable
                     MoodScreen(
                         moodName = moodName,
+                        animationsEnabled = shouldAnimate,
                         onBack = { navController.popBackStack() },
                         onNavigateToPlaylist = { browseId ->
                             navController.navigate(Screen.OnlinePlaylist.createRoute(browseId))
