@@ -1,9 +1,9 @@
 {
-  "versionCode": 3,
-  "versionName": "2.1",
+  "versionCode": 4,
+  "versionName": "3.0",
   "minVersionCode": 3,
   "url": "https://github.com/Andikafirdaus/Whisper/releases/latest",
-  "apkUrl": "https://github.com/Andikafirdaus/Whisper/releases/download/v2.1/Whisper.apk",
-  "sha256": "",
-  "catatan": "Catatan pembaruan singkat."
+  "apkUrl": "https://github.com/Andikafirdaus/Whisper/releases/download/v3.0/Whisper.apk",
+  "sha256": "c937e750baa2bcf030f78b07edf91e4e988b12dddd368dd30d70a21e6c4ded81",
+  "catatan": "Rilis pertama Whisper."
 }
