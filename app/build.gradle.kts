@@ -60,6 +60,9 @@ android {
 
     buildTypes {
         release {
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             if (releaseSigning != null) signingConfig = releaseSigning
             optimization {
                 enable = true
