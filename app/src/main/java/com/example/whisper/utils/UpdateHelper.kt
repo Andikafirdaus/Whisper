@@ -16,7 +16,7 @@ import java.io.FileOutputStream
 
 object UpdateHelper {
     private const val GITHUB_API_URL = "https://api.github.com/repos/Andikafirdaus/Whisper/releases/latest"
-    private val client = OkHttpClient()
+    internal val client = OkHttpClient()
 
     private const val PREFS_NAME = "update_prefs"
     private const val KEY_TARGET_VERSION = "target_version"
@@ -153,6 +153,6 @@ object UpdateHelper {
 
     fun clearPendingUpdate(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().clear().apply()
+        prefs.edit().remove(KEY_TARGET_VERSION).remove(KEY_RELEASE_NOTES).apply()
     }
 }

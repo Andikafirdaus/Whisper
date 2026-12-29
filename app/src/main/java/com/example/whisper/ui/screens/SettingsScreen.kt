@@ -22,14 +22,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,7 +56,6 @@ import com.example.whisper.ui.theme.SurfaceHigh
 import com.example.whisper.ui.theme.TextPrimary
 import com.example.whisper.ui.theme.TextSecondary
 import com.example.whisper.utils.DevicePerformance
-import com.example.whisper.utils.UpdateHelper
 import com.example.whisper.utils.formatDurasi
 import com.example.whisper.viewmodels.PlayerViewModel
 import kotlinx.coroutines.Dispatchers
@@ -85,7 +82,9 @@ fun SettingsScreen(
     playerViewModel: PlayerViewModel,
     onBack: () -> Unit,
     onOpenCredit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sedangPeriksaUpdate: Boolean = false,
+    onPeriksaUpdate: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -119,10 +118,6 @@ fun SettingsScreen(
 
     var pendingAction by remember { mutableStateOf<ConfirmAction?>(null) }
 
-    var isCheckingUpdate by remember { mutableStateOf(false) }
-    var updateInfo by remember { mutableStateOf<UpdateHelper.UpdateInfo?>(null) }
-    var isDownloading by remember { mutableStateOf(false) }
-    var downloadProgress by remember { mutableFloatStateOf(0f) }
 
     var halaman by rememberSaveable { mutableStateOf(HalamanPengaturan.MENU) }
     val sebelumnya = halamanSebelumnya(halaman)
@@ -251,20 +246,9 @@ fun SettingsScreen(
                         PemisahPengaturan()
                         BarisPengaturan(
                             "Periksa pembaruan",
-                            if (isCheckingUpdate) "Memeriksa..." else "Cek versi terbaru dari GitHub"
-                        ) {
-                            if (!isCheckingUpdate) {
-                                isCheckingUpdate = true
-                                UpdateHelper.checkForUpdate { info ->
-                                    isCheckingUpdate = false
-                                    if (info != null && info.version != appVersion) {
-                                        updateInfo = info
-                                    } else {
-                                        Toast.makeText(context, "Anda sudah menggunakan versi terbaru", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                        }
+                            if (sedangPeriksaUpdate) "Memeriksa..." else "Lihat hasil pemeriksaan pembaruan",
+                            onClick = onPeriksaUpdate
+                        )
                     }
                 }
             }
@@ -317,49 +301,6 @@ fun SettingsScreen(
         ) { Text(message) }
     }
 
-    updateInfo?.let { info ->
-        val displayNotes = info.releaseNotes.ifBlank { "Perbaikan dan peningkatan." }
-        DialogPengaturan(
-            judul = "Pembaruan tersedia",
-            onDismiss = { if (!isDownloading) updateInfo = null },
-            labelBatal = "Nanti",
-            labelUtama = "Perbarui",
-            tampilkanAksi = !isDownloading,
-            onConfirm = {
-                UpdateHelper.savePendingUpdate(context, info.version, displayNotes)
-                isDownloading = true
-                UpdateHelper.downloadApk(
-                    context = context,
-                    url = info.downloadUrl,
-                    onProgress = { downloadProgress = it },
-                    onComplete = { file ->
-                        isDownloading = false
-                        updateInfo = null
-                        if (file != null) {
-                            UpdateHelper.installApk(context, file)
-                        } else {
-                            Toast.makeText(context, "Gagal mengunduh pembaruan", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                )
-            }
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Versi ${info.version}", color = TeksPengaturan, fontWeight = FontWeight.Bold)
-                Text("Yang baru", color = TeksPengaturan, fontWeight = FontWeight.SemiBold)
-                Box(Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
-                    Text(displayNotes)
-                }
-                if (isDownloading) {
-                    Text("Mengunduh: ${(downloadProgress * 100).toInt()}%")
-                    LinearProgressIndicator(
-                        progress = { downloadProgress }, modifier = Modifier.fillMaxWidth(),
-                        color = TeksPengaturan, trackColor = GarisPengaturan
-                    )
-                }
-            }
-        }
-    }
 }
 
 private enum class ConfirmAction { CLEAR_CACHE, CLEAR_SEARCH_HISTORY, CLEAR_PLAY_HISTORY }

@@ -102,6 +102,8 @@ import com.example.whisper.ui.theme.TextSecondary
 import com.example.whisper.ui.theme.OnAccent
 import com.example.whisper.utils.formatDurasi
 import com.example.whisper.utils.UpdateHelper
+import com.example.whisper.ui.components.UpdateDialog
+import com.example.whisper.viewmodels.UpdateViewModel
 import com.example.whisper.viewmodels.HomeViewModel
 import com.example.whisper.viewmodels.LibraryViewModel
 import com.example.whisper.viewmodels.PlayerViewModel
@@ -148,6 +150,10 @@ fun AppRoot(
     playlistViewModel: PlaylistViewModel = viewModel()
 ) {
     val homeViewModel: HomeViewModel = viewModel()
+    val updateViewModel: UpdateViewModel = viewModel()
+    val tawaranUpdate by updateViewModel.tawaran.collectAsStateWithLifecycle()
+    val statusUpdate by updateViewModel.status.collectAsStateWithLifecycle()
+    val sedangPeriksaUpdate by updateViewModel.memeriksa.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val sampulSuasana by produceState(emptyMap(), context) {
         value = MoodCoverCache.loadAll(context)
@@ -164,11 +170,12 @@ fun AppRoot(
     )
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, playerViewModel) {
+    DisposableEffect(lifecycle, playerViewModel, updateViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> playerViewModel.matikanVideo(true)
                 Lifecycle.Event.ON_START -> playerViewModel.matikanVideo(false)
+                Lifecycle.Event.ON_RESUME -> updateViewModel.cekIzinKembali()
                 else -> Unit
             }
         }
@@ -489,7 +496,9 @@ fun AppRoot(
                         onOpenTimer = { showTimerSheet = true },
                         playerViewModel = playerViewModel,
                         onBack = { navController.popBackStack() },
-                        onOpenCredit = { navController.navigate(Screen.Credit.route) }
+                        onOpenCredit = { navController.navigate(Screen.Credit.route) },
+                        sedangPeriksaUpdate = sedangPeriksaUpdate,
+                        onPeriksaUpdate = updateViewModel::tampilkanHasilCek
                     )
                 }
 
@@ -1026,6 +1035,9 @@ fun AppRoot(
                 dismissButton = { TextButton(onClick = { konfirmasiUndangan = null }) { Text("Batal") } }
             )
         }
+    }
+    if (navBackStackEntry != null) {
+        tawaranUpdate?.let { UpdateDialog(it, statusUpdate, updateViewModel) }
     }
 }
 
