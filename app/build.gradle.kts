@@ -1,9 +1,32 @@
+import java.io.IOException
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.google.services)
 }
+
+val releaseSigningPropertiesFile = rootProject.file("keystore.properties")
+val releaseSigningProperties = if (releaseSigningPropertiesFile.isFile) {
+    try {
+        Properties().apply {
+            releaseSigningPropertiesFile.inputStream().use { load(it) }
+        }
+    } catch (_: IOException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+} else {
+    null
+}
+val releaseStoreFile = releaseSigningProperties?.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }?.let { rootProject.file(it) }?.takeIf { it.isFile }
+val releaseStorePassword = releaseSigningProperties?.getProperty("storePassword")?.takeIf { it.isNotBlank() }
+val releaseKeyAlias = releaseSigningProperties?.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+val releaseKeyPassword = releaseSigningProperties?.getProperty("keyPassword")?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.example.whisper"
@@ -15,14 +38,29 @@ android {
         applicationId = "com.example.whisper"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "2.1"
+        versionCode = 4
+        versionName = "3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val releaseSigning = if (releaseStoreFile != null && releaseStorePassword != null &&
+        releaseKeyAlias != null && releaseKeyPassword != null
+    ) {
+        signingConfigs.create("release") {
+            storeFile = releaseStoreFile
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
+    } else {
+        logger.warn("Penandatanganan rilis belum dikonfigurasi; APK rilis tidak ditandatangani.")
+        null
+    }
+
     buildTypes {
         release {
+            if (releaseSigning != null) signingConfig = releaseSigning
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
