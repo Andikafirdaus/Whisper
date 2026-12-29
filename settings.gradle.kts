@@ -23,5 +23,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Still-wave-music-player"
+rootProject.name = "Whisper"
 include(":app")

@@ -25,3 +25,9 @@ captures/
 # OS generated
 .DS_Store
 Thumbs.db
+
+app/release/
+
+/graphify-out/
+
+app/google-services.json

@@ -1,4 +1,4 @@
-# Progress Pengembangan Still Wave Music Player
+# Progress Pengembangan Whisper
 
 - [x] Fase 1: Lirik Sinkron (LRCLIB)
 - [x] Fase 2: Lagu Berikutnya Otomatis (Radio)
@@ -40,7 +40,7 @@
   6. Di `SearchScreen.kt` dan `ExploreScreen.kt`, ditambahkan key dinamis pada `items` dan `rememberUpdatedState` untuk lambda pemutaran lagu guna mencegah closure basi pada Compose.
 - Fase 2:
   1. Menambahkan ImageVector `Group` di `AppIcons.kt` tanpa menghapus ikon lain.
-  2. Membuat paket `com.example.still_wave_music_player.together` dengan `TogetherPreferences.kt` untuk mengelola SharedPreferences "pengaturan" (`serverUrl`, `nickname` bawaan "Aku", dan `deviceId` UUID acak permanen) beserta validasi ketat `serverUrl` (https, tanpa trailing slash, host berakhiran `firebasedatabase.app` atau `firebaseio.com`).
+  2. Membuat paket `com.example.whisper.together` dengan `TogetherPreferences.kt` untuk mengelola SharedPreferences "pengaturan" (`serverUrl`, `nickname` bawaan "Aku", dan `deviceId` UUID acak permanen) beserta validasi ketat `serverUrl` (https, tanpa trailing slash, host berakhiran `firebasedatabase.app` atau `firebaseio.com`).
   3. Membuat `TogetherModels.kt` berisi model data `RoomState` dan `RoomSong` beserta fungsi konversi bolak-balik dengan `Song`.
   4. Mengekstrak fungsi pembuat `MediaItem` online ke fungsi bersama `createOnlineMediaItem` yang dipakai bersama oleh `PlayerViewModel.kt` dan persiapan manager Listening Together.
 - Fase 3:

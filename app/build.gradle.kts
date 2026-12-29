@@ -2,20 +2,21 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.google.services)
 }
 
 android {
-    namespace = "com.example.still_wave_music_player"
+    namespace = "com.example.whisper"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.still_wave_music_player"
+        applicationId = "com.example.whisper"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -62,6 +63,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.process)
+    // Tambahkan baris ini untuk mengaktifkan ikon tambahan
+    implementation("androidx.compose.material:material-icons-extended")
 
     // Navigation Compose
     implementation(libs.androidx.navigation.compose)
@@ -74,10 +78,17 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
 
+    // Google Sign-In dan profil Firebase
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.database)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
+
     // Media3
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
-    implementation(libs.androidx.media3.ui)
 
     // Room
     implementation(libs.androidx.room.runtime)
@@ -90,6 +101,9 @@ dependencies {
     // Coil
     implementation(libs.coil.compose)
 
+    // Palette
+    implementation(libs.androidx.palette.ktx)
+
     // Backdrop – liquid glass / blur (Kyant0/AndroidLiquidGlass, Apache 2.0)
     implementation(libs.kyant0.backdrop)
 
@@ -97,7 +111,12 @@ dependencies {
     implementation("com.github.teamnewpipe:NewPipeExtractor:v0.26.3")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.4")
 
+    // ONNX Runtime for Android (SPIKE-C2a: Beat This! model inference)
+    implementation(libs.onnxruntime.android)
+
     testImplementation(libs.junit)
+    // Implementasi org.json untuk menjalankan parser Android pada JVM unit test.
+    testImplementation("org.json:json:20250107")
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

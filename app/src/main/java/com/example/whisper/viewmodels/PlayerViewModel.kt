@@ -1,0 +1,1037 @@
+package com.example.whisper.viewmodels
+
+import android.app.Application
+import android.content.ComponentName
+import android.net.Uri
+import android.util.Log
+import android.view.SurfaceView
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.media3.session.SessionResult
+import android.os.Bundle
+import com.example.whisper.data.local.AppDatabase
+import com.example.whisper.data.local.getSongKey
+import com.example.whisper.data.model.JenisLagu
+import com.example.whisper.data.model.LyricsUiState
+import com.example.whisper.data.model.Song
+import com.example.whisper.data.remote.YouTubeMusicApi
+import com.example.whisper.data.remote.YouTubeStreamResolver
+import com.example.whisper.data.repository.AutoMixMode
+import com.example.whisper.data.repository.FavoritesRepository
+import com.example.whisper.data.repository.HistoryRepository
+import com.example.whisper.data.repository.KandidatVersiLagu
+import com.example.whisper.data.repository.LyricsRepository
+import com.example.whisper.data.repository.PencocokVersiLagu
+import com.example.whisper.data.repository.SettingsRepository
+import com.example.whisper.data.repository.ThemeMode
+import com.example.whisper.data.repository.VersiLaguPeta
+import com.example.whisper.data.repository.JenisVideoPeta
+import com.example.whisper.data.repository.jenisPerluDipetakan
+import com.example.whisper.playback.AutoMixAnalysisSpike
+import com.example.whisper.playback.MusicService
+import com.example.whisper.playback.PenandaYtm
+import com.example.whisper.playback.SleepTimerManager // TAMBAHAN IMPORT
+import com.example.whisper.playback.SleepTimerState // TAMBAHAN IMPORT
+import com.example.whisper.together.ListenTogetherManager
+import com.example.whisper.together.createOnlineMediaItem
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Collections
+
+/**
+ * Mode pengulangan pemutar lagu.
+ */
+enum class RepeatMode {
+    OFF, ALL, ONE
+}
+
+/**
+ * Penanda sumber antrean pemutaran lagu.
+ */
+enum class QueueSource {
+    SINGLE_ONLINE, COLLECTION, LIST, RADIO
+}
+
+/**
+ * State pemutaran lagu UI.
+ */
+data class PlayerUiState(
+    val currentSong: Song? = null,
+    val isPlaying: Boolean = false,
+    val queue: List<Song> = emptyList(),
+    val isShuffle: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.OFF,
+    val isBuffering: Boolean = false,
+    val isRadioQueue: Boolean = false,
+    val itemVideo: Boolean = false,
+    val punyaTrackVideo: Boolean = false,
+    val lebarVideo: Int = 0,
+    val tinggiVideo: Int = 0,
+    val indeksAktifAntrean: Int = -1
+)
+
+/**
+ * ViewModel pengelola pemutaran lagu Media3 sesungguhnya yang terhubung ke MusicService
+ * melalui MediaController. Mendukung pemutaran lagu lokal dan online.
+ */
+class PlayerViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val _uiState = MutableStateFlow(PlayerUiState())
+    val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    private val _playbackProgress = MutableStateFlow(PlayerProgressState())
+    internal val playbackProgress: StateFlow<PlayerProgressState> = _playbackProgress.asStateFlow()
+
+    // TAMBAHAN: StateFlow untuk membaca status timer tidur dari SleepTimerManager
+    val sleepTimerState: StateFlow<SleepTimerState> = SleepTimerManager.state
+
+    private val lyricsRepository = LyricsRepository.getInstance(application)
+    private val _lyricsState = MutableStateFlow<LyricsUiState>(LyricsUiState.Loading)
+    val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()
+    private var lyricsJob: Job? = null
+    private var lastLyricsSongId: String? = null
+
+    private val settingsRepository = SettingsRepository.getInstance(application)
+    val isAutoRadioEnabled: StateFlow<Boolean> = settingsRepository.isAutoRadioEnabled
+    // TIDAK DIPAKAI LAGI: durasi crossfade diatur Auto Mix; dipertahankan untuk pembersihan nanti.
+    @Suppress("unused")
+    val crossfadeSeconds: StateFlow<Int> = settingsRepository.crossfadeSeconds
+    val autoMixEnabled: StateFlow<Boolean> = settingsRepository.autoMixEnabled
+    val autoMixMode: StateFlow<AutoMixMode> = settingsRepository.autoMixMode
+    val autoMixPenuh: StateFlow<Boolean> = settingsRepository.autoMixPenuh
+    val isLyricsEnabled: StateFlow<Boolean> = settingsRepository.isLyricsEnabled
+    val animationsEnabled: StateFlow<Boolean> = settingsRepository.animationsEnabled
+    val themeMode: StateFlow<ThemeMode> = settingsRepository.themeMode
+    val liquidGlassEnabled: StateFlow<Boolean> = settingsRepository.liquidGlassEnabled
+    val equalizerPreset: StateFlow<String> = settingsRepository.equalizerPreset
+    val tinggiVideoDipilih: StateFlow<Int> = settingsRepository.tinggiVideo
+
+    fun setTinggiVideo(tinggi: Int) {
+        settingsRepository.setTinggiVideo(tinggi)
+    }
+
+    fun setAutoRadioEnabled(enabled: Boolean) {
+        settingsRepository.setAutoRadioEnabled(enabled)
+    }
+
+    // TIDAK DIPAKAI LAGI (lihat field crossfadeSeconds di atas).
+    @Suppress("unused")
+    fun setCrossfadeSeconds(seconds: Int) {
+        settingsRepository.setCrossfadeSeconds(seconds)
+    }
+
+    fun setAutoMixEnabled(enabled: Boolean) {
+        settingsRepository.setAutoMixEnabled(enabled)
+    }
+
+    fun setAutoMixPenuh(enabled: Boolean) {
+        settingsRepository.setAutoMixPenuh(enabled)
+    }
+
+    fun setAutoMixMode(mode: AutoMixMode) {
+        settingsRepository.setAutoMixMode(mode)
+    }
+
+    fun setLyricsEnabled(enabled: Boolean) {
+        settingsRepository.setLyricsEnabled(enabled)
+    }
+
+    fun setAnimationsEnabled(enabled: Boolean) {
+        settingsRepository.setAnimationsEnabled(enabled)
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        settingsRepository.setThemeMode(mode)
+    }
+
+    fun setLiquidGlassEnabled(enabled: Boolean) {
+        settingsRepository.setLiquidGlassEnabled(enabled)
+    }
+
+    fun setEqualizerPreset(preset: String) {
+        settingsRepository.setEqualizerPreset(preset)
+    }
+
+    suspend fun clearPlayHistory() {
+        db.playHistoryDao().deleteAll()
+    }
+
+    // Room repositories
+    private val db = AppDatabase.getDatabase(application)
+    val historyRepository = HistoryRepository(db.playHistoryDao())
+    val favoritesRepository = FavoritesRepository(db.favoriteSongDao())
+
+    fun getFavorites(): Flow<List<Song>> = favoritesRepository.getAll()
+    fun isFavorite(song: Song): Flow<Boolean> = favoritesRepository.isFavorite(song)
+
+    fun toggleFavorite(song: Song) {
+        viewModelScope.launch {
+            favoritesRepository.toggleFavorite(song)
+        }
+    }
+
+    // Pencatatan "putaran": lagu dianggap diputar jika minimal min(30detik, 50% durasi) terdengar, satu kali per transisi lagu
+    private var sampelRiwayatPutar = SampelRiwayatPutar()
+    private var historyRecordedForCurrent: Boolean = false
+
+    private var queueSource: QueueSource = QueueSource.COLLECTION
+    private val playedVideoIds: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+    private var isFetchingRadio = false
+    private var queueGeneration: Long = 0L
+    private var radioJob: Job? = null
+
+    private var mediaController: MediaController? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private val pendingActions = mutableListOf<(MediaController) -> Unit>()
+    private var positionTrackerJob: Job? = null
+
+    private fun pakaiIdAsli(item: MediaItem?): Boolean =
+        PenandaYtm.pakaiAsli(item?.requestMetadata?.mediaUri?.toString())
+
+    private fun loadLyricsForSong(song: Song?, pakaiAsli: Boolean = false) {
+        if (song == null) {
+            _lyricsState.value = LyricsUiState.NotFound
+            lastLyricsSongId = null
+            return
+        }
+        val songKey = lyricsRepository.kunciVersi(song, pakaiAsli)
+        if (songKey == lastLyricsSongId) return
+        lastLyricsSongId = songKey
+
+        lyricsJob?.cancel()
+        _lyricsState.value = LyricsUiState.Loading
+        lyricsJob = viewModelScope.launch {
+            val state = lyricsRepository.getLyrics(song, pakaiAsli)
+            _lyricsState.value = state
+        }
+    }
+
+    private fun adalahItemVideo(item: MediaItem?): Boolean =
+        PenandaYtm.adalahVideo((item?.requestMetadata?.mediaUri ?: item?.localConfiguration?.uri)?.toString())
+
+    private val playerListener = object : Player.Listener {
+        override fun onTracksChanged(tracks: Tracks) {
+            _uiState.update { it.copy(punyaTrackVideo = tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) }
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            _uiState.update { it.copy(lebarVideo = videoSize.width, tinggiVideo = videoSize.height) }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) sampelRiwayatPutar = sampelRiwayatPutar.copy(posisiMs = null)
+            _uiState.update { it.copy(isPlaying = isPlaying) }
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val mediaId = mediaItem?.mediaId
+            val matchedSong = mediaId?.let { id ->
+                _uiState.value.queue.find { it.id == id || it.videoId == id }
+            } ?: mediaItem?.let { item ->
+                val metadata = item.mediaMetadata
+                val isOnline = item.requestMetadata.mediaUri?.scheme == "ytm" ||
+                        item.localConfiguration?.uri?.scheme == "ytm"
+                Song(
+                    id = if (isOnline) "yt_${item.mediaId}" else item.mediaId,
+                    title = metadata.title?.toString() ?: "Tanpa Judul",
+                    artist = metadata.artist?.toString() ?: "Artis tidak diketahui",
+                    album = metadata.albumTitle?.toString() ?: "Album tidak diketahui",
+                    durationMs = 0L,
+                    thumbnailUrl = metadata.artworkUri?.toString(),
+                    contentUri = if (isOnline) null else item.requestMetadata.mediaUri?.toString(),
+                    videoId = if (isOnline) item.mediaId else null
+                )
+            }
+
+            matchedSong?.videoId?.let { playedVideoIds.add(it) }
+            loadLyricsForSong(matchedSong, pakaiIdAsli(mediaItem))
+
+            // Reset pelacak riwayat untuk lagu baru saat transisi
+            sampelRiwayatPutar = SampelRiwayatPutar()
+            historyRecordedForCurrent = false
+
+            _playbackProgress.value = PlayerProgressState(durationMs = matchedSong?.durationMs ?: 0L)
+            _uiState.update {
+                it.copy(
+                    currentSong = matchedSong,
+                    isBuffering = false,
+                    itemVideo = adalahItemVideo(mediaItem),
+                    punyaTrackVideo = mediaController?.currentTracks?.isTypeSelected(C.TRACK_TYPE_VIDEO) == true,
+                    lebarVideo = mediaController?.videoSize?.width ?: 0,
+                    tinggiVideo = mediaController?.videoSize?.height ?: 0
+                )
+            }
+
+            // Cek kebutuhan penambahan radio otomatis saat sisa antrean <= 2
+            if (queueSource == QueueSource.SINGLE_ONLINE && settingsRepository.isAutoRadioEnabled.value && _uiState.value.repeatMode != RepeatMode.ONE && ListenTogetherManager.canExtendRadio()) {
+                mediaController?.let { controller ->
+                    val remaining = controller.mediaItemCount - controller.currentMediaItemIndex - 1
+                    if (remaining <= 2 && !isFetchingRadio) {
+                        val lastVideoId = _uiState.value.queue.lastOrNull { !it.videoId.isNullOrBlank() }?.videoId ?: matchedSong?.videoId
+                        if (lastVideoId != null) {
+                            fetchAndAppendRadio(lastVideoId, queueGeneration)
+                        }
+                    }
+                }
+            }
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_POSITION_DISCONTINUITY)) {
+                _uiState.update {
+                    it.copy(indeksAktifAntrean = indeksAktifAntrean(it.queue,
+                        player.currentMediaItemIndex, player.currentMediaItem?.mediaId))
+                }
+            }
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            _uiState.update { it.copy(isShuffle = shuffleModeEnabled) }
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            val mode = when (repeatMode) {
+                Player.REPEAT_MODE_ALL -> RepeatMode.ALL
+                Player.REPEAT_MODE_ONE -> RepeatMode.ONE
+                else -> RepeatMode.OFF
+            }
+            _uiState.update { it.copy(repeatMode = mode) }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val isBuffering = playbackState == Player.STATE_BUFFERING
+            _uiState.update { it.copy(isBuffering = isBuffering) }
+
+            if (playbackState == Player.STATE_ENDED) {
+                val state = _uiState.value
+                if (state.repeatMode == RepeatMode.OFF) {
+                    _playbackProgress.update { it.copy(fraction = 1f) }
+                    _uiState.update { it.copy(isPlaying = false) }
+                }
+            }
+        }
+
+    }
+
+    init {
+        val sessionToken = SessionToken(
+            application,
+            ComponentName(application, MusicService::class.java)
+        )
+        val future = MediaController.Builder(application, sessionToken).buildAsync()
+        controllerFuture = future
+
+        future.addListener(
+            {
+                try {
+                    val controller = future.get()
+                    mediaController = controller
+                    controller.addListener(playerListener)
+                    syncStateFromPlayer(controller)
+                    startPositionTracker()
+
+                    val actions = pendingActions.toList()
+                    pendingActions.clear()
+                    actions.forEach { action ->
+                        action(controller)
+                    }
+                } catch (e: Exception) {
+                    Log.e("MusikPlayer", "Gagal menginisialisasi MediaController: ${e.javaClass.simpleName}")
+                }
+            },
+            ContextCompat.getMainExecutor(application)
+        )
+    }
+
+    private fun withController(action: (MediaController) -> Unit) {
+        val controller = mediaController
+        if (controller != null) {
+            action(controller)
+        } else {
+            pendingActions.add(action)
+        }
+    }
+
+    fun pasangLayarVideo(view: SurfaceView) = withController { controller ->
+        if (controller.isCommandAvailable(Player.COMMAND_SET_VIDEO_SURFACE)) {
+            controller.setVideoSurfaceView(view)
+        } else {
+            Log.w("MusikPlayer", "VIDEO surface tidak tersedia")
+        }
+    }
+
+    fun lepasLayarVideo(view: SurfaceView) = withController { controller ->
+        if (controller.isCommandAvailable(Player.COMMAND_SET_VIDEO_SURFACE)) {
+            controller.clearVideoSurfaceView(view)
+        } else {
+            Log.w("MusikPlayer", "VIDEO surface tidak tersedia")
+        }
+    }
+
+    fun matikanVideo(nonaktif: Boolean) = withController { controller ->
+        if (controller.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS)) {
+            controller.trackSelectionParameters = controller.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, nonaktif)
+                .build()
+            val pesan = if (nonaktif) "VIDEO track dimatikan (latar belakang)" else "VIDEO track dipulihkan"
+            Log.d("MusikPlayer", pesan)
+        } else {
+            Log.w("MusikPlayer", "VIDEO pengaturan track tidak tersedia")
+        }
+    }
+
+    private fun syncStateFromPlayer(controller: MediaController) {
+        val currentItem = controller.currentMediaItem
+        val currentMediaId = currentItem?.mediaId
+        val matchedSong = currentMediaId?.let { id ->
+            _uiState.value.queue.find { it.id == id || it.videoId == id }
+        } ?: currentItem?.let { item ->
+            val metadata = item.mediaMetadata
+            val isOnline = item.requestMetadata.mediaUri?.scheme == "ytm" ||
+                    item.localConfiguration?.uri?.scheme == "ytm"
+            Song(
+                id = if (isOnline) "yt_${item.mediaId}" else item.mediaId,
+                title = metadata.title?.toString() ?: "Tanpa Judul",
+                artist = metadata.artist?.toString() ?: "Artis tidak diketahui",
+                album = metadata.albumTitle?.toString() ?: "Album tidak diketahui",
+                durationMs = 0L,
+                thumbnailUrl = metadata.artworkUri?.toString(),
+                contentUri = if (isOnline) null else item.requestMetadata.mediaUri?.toString(),
+                videoId = if (isOnline) item.mediaId else null
+            )
+        }
+
+        val repeatMode = when (controller.repeatMode) {
+            Player.REPEAT_MODE_ALL -> RepeatMode.ALL
+            Player.REPEAT_MODE_ONE -> RepeatMode.ONE
+            else -> RepeatMode.OFF
+        }
+
+        loadLyricsForSong(matchedSong, pakaiIdAsli(currentItem))
+
+        if (matchedSong != null) _playbackProgress.update { it.copy(durationMs = matchedSong.durationMs) }
+        _uiState.update {
+            it.copy(
+                currentSong = matchedSong ?: it.currentSong,
+                indeksAktifAntrean = indeksAktifAntrean(it.queue, controller.currentMediaItemIndex, currentMediaId),
+                isPlaying = controller.isPlaying,
+                isShuffle = controller.shuffleModeEnabled,
+                repeatMode = repeatMode,
+                isBuffering = controller.playbackState == Player.STATE_BUFFERING,
+                itemVideo = adalahItemVideo(currentItem),
+                punyaTrackVideo = controller.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO),
+                lebarVideo = controller.videoSize.width,
+                tinggiVideo = controller.videoSize.height
+            )
+        }
+    }
+
+    private fun startPositionTracker() {
+        positionTrackerJob?.cancel()
+        positionTrackerJob = viewModelScope.launch {
+            val intervalMs = 250L
+            while (isActive) {
+                delay(intervalMs)
+                val controller = mediaController
+                if (controller != null && controller.isPlaying) {
+                    val currentPosition = controller.currentPosition.coerceAtLeast(0L)
+                    val exoDuration = controller.duration
+                    val currentSong = _uiState.value.currentSong
+                    val duration = if (exoDuration != C.TIME_UNSET && exoDuration > 0L) {
+                        exoDuration
+                    } else {
+                        currentSong?.durationMs ?: C.TIME_UNSET
+                    }
+
+                    val updatedSong = if (exoDuration != C.TIME_UNSET && exoDuration > 0L && currentSong != null && currentSong.durationMs != exoDuration) {
+                        currentSong.copy(durationMs = exoDuration)
+                    } else {
+                        currentSong
+                    }
+
+                    _playbackProgress.update {
+                        it.copy(durationMs = updatedSong?.durationMs ?: 0L).atPosition(currentPosition, duration)
+                    }
+                    if (updatedSong != currentSong) {
+                        _uiState.update { it.copy(currentSong = updatedSong) }
+                    }
+
+                    // Pelacak riwayat: catat saat minimal min(30000ms, 50% durasi) telah terdengar
+                    if (!historyRecordedForCurrent && currentSong != null) {
+                        val songKey = currentSong.videoId?.takeIf { it.isNotBlank() } ?: currentSong.id
+                        val sebelumnya = sampelRiwayatPutar
+                        sampelRiwayatPutar = sebelumnya.tick(songKey, currentPosition, true, intervalMs)
+                        val threshold = if (duration > 0L) {
+                            minOf(30_000L, duration / 2)
+                        } else {
+                            30_000L
+                        }
+                        if (sebelumnya.kunciLagu == songKey && sampelRiwayatPutar.waktuDengarMs >= threshold) {
+                            historyRecordedForCurrent = true
+                            val songToRecord = updatedSong ?: currentSong
+                            Log.d("MusikPlayer", "riwayat: ambang putar tercapai")
+                            viewModelScope.launch(Dispatchers.IO) {
+                                historyRepository.addHistory(songToRecord)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Memulai pemutaran lagu sesungguhnya dengan Media3 ExoPlayer.
+     * Mendukung lagu lokal (dengan contentUri) dan lagu online YouTube Music (dengan videoId).
+     */
+    fun putar(song: Song, daftar: List<Song> = emptyList(), source: QueueSource? = null) {
+        val currentGen = ++queueGeneration
+        radioJob?.cancel()
+        radioJob = null
+        isFetchingRadio = false
+        versiLaguJob?.cancel()
+
+        val sourceList = if (daftar.isNotEmpty()) daftar else listOf(song)
+        val playableSongs = sourceList.filter { !it.contentUri.isNullOrEmpty() || !it.videoId.isNullOrEmpty() }
+        if (playableSongs.isEmpty()) {
+            Log.e("MusikPlayer", "Tidak ada lagu yang valid untuk diputar.")
+            return
+        }
+
+        val initialIndex = playableSongs.indexOfFirst {
+            (!song.videoId.isNullOrBlank() && it.videoId == song.videoId) || it.id == song.id
+        }.coerceAtLeast(0)
+
+        // Normalisasi jenis SEBELUM pemetaan versi lagu: klip video yang
+        // pernah dicatat (tab Video / favorit) tidak dipetakan ke versi lagu.
+        val antrean = playableSongs.map { lagu ->
+            val id = lagu.videoId ?: return@map lagu
+            when (lagu.jenis) {
+                JenisLagu.VIDEO -> lagu.also { jenisVideoPeta.catat(id) }
+                JenisLagu.TAK_DIKETAHUI ->
+                    if (jenisVideoPeta.adalah(id)) lagu.copy(jenis = JenisLagu.VIDEO) else lagu
+                JenisLagu.LAGU -> lagu
+            }
+        }
+        val target = antrean[initialIndex]
+        val isSingleOnline = (daftar.isEmpty() || daftar.size == 1) && !song.videoId.isNullOrBlank()
+
+        versiLaguJob = viewModelScope.launch {
+            // Timeout hanya membatalkan await, bukan pencarian yang sedang berjalan.
+            val pencarian = if (idPerluDipetakan(target) != null) async { petakanVersiLagu(target) } else null
+            val pakaiAsli = pencarian != null && withTimeoutOrNull(2_500L) { pencarian.await() } == null
+            if (currentGen != queueGeneration) return@launch
+            mulaiPutar(song, antrean, initialIndex, source, isSingleOnline, currentGen, pakaiAsli)
+            pencarian?.await()
+            antrean.asSequence().drop(initialIndex + 1).take(20).forEach { petakanVersiLagu(it) }
+        }
+    }
+
+    private val jenisVideoPeta by lazy { JenisVideoPeta.getInstance(getApplication()) }
+    private val versiLaguPeta = VersiLaguPeta.getInstance(application)
+    private val kunciPemetaan = Mutex()
+    private var versiLaguJob: Job? = null
+
+    private fun idPerluDipetakan(song: Song): String? = song.videoId?.takeIf {
+        it.isNotBlank() && song.contentUri.isNullOrEmpty() && jenisPerluDipetakan(song.jenis) &&
+            !ListenTogetherManager.isConnected() && versiLaguPeta.status(it) == null
+    }
+
+    private suspend fun petakanVersiLagu(song: Song) = kunciPemetaan.withLock {
+        val idLama = idPerluDipetakan(song) ?: return@withLock
+        val judul = PencocokVersiLagu.judulBersih(song.title)
+        if (judul.isBlank()) return@withLock
+        val hasil = YouTubeMusicApi.cariLagu("$judul ${song.artist}").getOrNull() ?: return@withLock
+        if (ListenTogetherManager.isConnected()) return@withLock
+        val kandidat = hasil.mapNotNull { item ->
+            val id = item.videoId ?: return@mapNotNull null
+            if (item.jenis != JenisLagu.LAGU || item.durationMs <= 0L) return@mapNotNull null
+            KandidatVersiLagu(id, item.title, item.artist, item.durationMs)
+        }
+        val terbaik = PencocokVersiLagu.pilih(song.title, song.artist, song.durationMs, kandidat)
+        withContext(Dispatchers.IO) {
+            if (terbaik != null && terbaik.videoId != idLama) {
+                try {
+                    db.lyricsCacheDao().deleteByKey(song.getSongKey())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("MusikPlayer", "Gagal menghapus lyrics_cache untuk [disamarkan]" + " (${e.javaClass.simpleName})")
+                }
+                AutoMixAnalysisSpike.hapusProfil(getApplication(), idLama)
+                YouTubeStreamResolver.invalidate(idLama)
+            }
+            versiLaguPeta.simpanHasil(idLama, terbaik)
+        }
+    }
+
+    private fun mulaiPutar(
+        song: Song,
+        playableSongs: List<Song>,
+        initialIndex: Int,
+        source: QueueSource?,
+        isSingleOnline: Boolean,
+        currentGen: Long,
+        pakaiAsli: Boolean
+    ) {
+        queueSource = source ?: if (isSingleOnline) QueueSource.SINGLE_ONLINE else QueueSource.COLLECTION
+        val isRadio = queueSource == QueueSource.SINGLE_ONLINE || queueSource == QueueSource.RADIO
+        song.videoId?.let { playedVideoIds.add(it) }
+
+        // Reset pelacak riwayat untuk lagu baru
+        sampelRiwayatPutar = SampelRiwayatPutar()
+        historyRecordedForCurrent = false
+
+        Log.d("MusikPlayer", "putar() videoId=[disamarkan] idx=$initialIndex gen=$currentGen sumber=${queueSource.name}")
+
+        val mediaItems = playableSongs.mapIndexed { index, item ->
+            createMediaItem(item, pakaiAsli && index == initialIndex)
+        }
+
+
+        val targetSong = playableSongs[initialIndex]
+        loadLyricsForSong(targetSong, pakaiAsli)
+
+        _playbackProgress.value = PlayerProgressState(durationMs = targetSong.durationMs)
+        _uiState.update {
+            it.copy(
+                queue = playableSongs,
+                indeksAktifAntrean = initialIndex,
+                currentSong = targetSong,
+                isBuffering = true,
+                isRadioQueue = isRadio
+            )
+        }
+
+        withController { controller ->
+            if (currentGen != queueGeneration) return@withController
+            val currentMediaId = controller.currentMediaItem?.mediaId
+            val currentSong = _uiState.value.currentSong
+            val isSameSong = when {
+                !song.videoId.isNullOrBlank() -> {
+                    currentMediaId == song.videoId && currentSong?.videoId == song.videoId
+                }
+                else -> {
+                    currentMediaId == song.id && currentSong?.id == song.id
+                }
+            }
+            val sameCount = controller.mediaItemCount == mediaItems.size
+            val sameIndex = controller.currentMediaItemIndex == initialIndex
+
+            val sameUri = controller.currentMediaItem?.requestMetadata?.mediaUri == mediaItems[initialIndex].requestMetadata.mediaUri
+            if (isSameSong && sameCount && sameIndex && sameUri) {
+                if (!controller.isPlaying) {
+                    if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
+                    controller.play()
+                }
+            } else {
+                controller.setMediaItems(mediaItems, initialIndex, 0L)
+                controller.prepare()
+                controller.play()
+            }
+        }
+
+        if (isSingleOnline && settingsRepository.isAutoRadioEnabled.value && ListenTogetherManager.canExtendRadio()) {
+            song.videoId?.let { fetchAndAppendRadio(it, currentGen) }
+        }
+    }
+
+    private fun createMediaItem(s: Song, pakaiAsli: Boolean = false): MediaItem {
+        return if (!s.videoId.isNullOrEmpty() && s.contentUri.isNullOrEmpty()) {
+            createOnlineMediaItem(s, pakaiAsli = pakaiAsli)
+        } else {
+            val localUri = Uri.parse(s.contentUri ?: "")
+            MediaItem.Builder()
+                .setMediaId(s.id)
+                .setUri(localUri)
+                .setRequestMetadata(
+                    MediaItem.RequestMetadata.Builder()
+                        .setMediaUri(localUri)
+                        .build()
+                )
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(s.title)
+                        .setArtist(s.artist)
+                        .setAlbumTitle(s.album)
+                        .build()
+                )
+                .build()
+        }
+    }
+
+    private fun fetchAndAppendRadio(seedVideoId: String, generation: Long) {
+        if (isFetchingRadio) return
+        isFetchingRadio = true
+        val seedArtist = _uiState.value.currentSong?.artist
+        radioJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                if (generation != queueGeneration) return@launch
+                val radioResult = YouTubeMusicApi.radio(seedVideoId, seedArtist)
+                if (generation != queueGeneration) return@launch
+                val radioSongs = radioResult.getOrNull().orEmpty()
+                val currentQueueVideoIds = _uiState.value.queue.mapNotNull { it.videoId }.toSet()
+
+                val filtered = radioSongs.filter { song ->
+                    val vId = song.videoId
+                    !vId.isNullOrBlank() && !playedVideoIds.contains(vId) && !currentQueueVideoIds.contains(vId)
+                }
+
+                val precedingArtists = _uiState.value.queue.takeLast(2).map { it.artist }
+                val newSongs = YouTubeMusicApi.applyRadioArtistVariation(filtered, seedArtist, precedingArtists)
+
+                if (newSongs.isNotEmpty()) {
+                    if (generation != queueGeneration) return@launch
+                    val newMediaItems = newSongs.map { createMediaItem(it) }
+                    withContext(Dispatchers.Main) {
+                        if (generation != queueGeneration) return@withContext
+                        withController { controller ->
+                            if (generation != queueGeneration) return@withController
+                            controller.addMediaItems(newMediaItems)
+                            _uiState.update {
+                                it.copy(
+                                    queue = it.queue + newSongs,
+                                    isRadioQueue = true
+                                )
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w("MusikPlayer", "Gagal memuat auto radio untuk videoId=$seedVideoId: ${e.javaClass.simpleName}")
+            } finally {
+                isFetchingRadio = false
+            }
+        }
+    }
+
+    /**
+     * Melompat ke indeks lagu tertentu di antrean.
+     */
+    fun lompatKeAntrean(index: Int) {
+        val currentQueue = _uiState.value.queue
+        if (index !in currentQueue.indices) return
+        val targetSong = currentQueue[index]
+        _playbackProgress.value = PlayerProgressState(durationMs = targetSong.durationMs)
+        _uiState.update {
+            it.copy(
+                currentSong = targetSong,
+                indeksAktifAntrean = index,
+                isBuffering = true
+            )
+        }
+        withController { controller ->
+            if (index < controller.mediaItemCount) {
+                val pakaiAsli = pakaiIdAsli(controller.getMediaItemAt(index))
+                controller.seekToDefaultPosition(index)
+                controller.play()
+                loadLyricsForSong(targetSong, pakaiAsli)
+            }
+        }
+    }
+
+    /**
+     * Menghapus lagu pada indeks tertentu dari antrean.
+     */
+    fun pindahLaguAntrean(aktif: Int, snapshot: List<Song>, dari: Int, ke: Int, selesai: (Boolean) -> Unit) {
+        val controller = mediaController
+        val asal = indeksAbsolutAntrean(aktif, snapshot.size, dari)
+        val tujuan = indeksAbsolutAntrean(aktif, snapshot.size, ke)
+        val command = MusicService.PINDAH_ANTREAN
+        if (controller == null || asal == null || tujuan == null || _uiState.value.queue != snapshot ||
+            !controller.isSessionCommandAvailable(command)) {
+            selesai(false)
+            return
+        }
+        if (asal == tujuan) {
+            selesai(true)
+            return
+        }
+        val urutan = ArrayList(snapshot.map { if (it.contentUri.isNullOrEmpty()) it.videoId ?: it.id else it.id })
+        val args = Bundle().apply {
+            putInt("aktif", aktif)
+            putInt("dari", asal)
+            putInt("ke", tujuan)
+            putStringArrayList("urutan", urutan)
+        }
+        val generasi = queueGeneration
+        val future = controller.sendCustomCommand(command, args)
+        future.addListener({
+            val berhasil = try {
+                future.get().resultCode == SessionResult.RESULT_SUCCESS
+            } catch (_: Exception) {
+                false
+            }
+            val state = _uiState.value
+            // Radio mungkin sudah menambah item di ekor selama perintah diproses.
+            val diterapkan = berhasil && generasi == queueGeneration && state.queue.take(snapshot.size) == snapshot
+            if (diterapkan) {
+                _uiState.update { it.copy(queue = urutanSetelahPindah(it.queue, asal, tujuan)) }
+            }
+            selesai(diterapkan)
+        }, ContextCompat.getMainExecutor(getApplication()))
+    }
+
+    fun hapusDariAntrean(index: Int, lagu: Song): Boolean {
+        val controller = mediaController ?: return false
+        val currentQueue = _uiState.value.queue
+        val aktif = indeksAktifAntrean(currentQueue, controller.currentMediaItemIndex, controller.currentMediaItem?.mediaId)
+        if (!bolehHapusAntrean(currentQueue, aktif, index, lagu) ||
+            !controller.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS) ||
+            controller.mediaItemCount != currentQueue.size) return false
+        val mediaId = controller.getMediaItemAt(index).mediaId
+        if (mediaId != lagu.id && mediaId != lagu.videoId) return false
+        _uiState.update { it.copy(queue = currentQueue.toMutableList().apply { removeAt(index) }) }
+        controller.removeMediaItem(index)
+        return true
+    }
+
+    /**
+     * Membersihkan antrean dan menyisakan lagu yang sedang diputar.
+     */
+    fun bersihkanAntrean() {
+        val currentSong = _uiState.value.currentSong ?: return
+        val currentQueue = _uiState.value.queue
+        val currentIndex = currentQueue.indexOfFirst {
+            (it.id == currentSong.id && it.id.isNotBlank()) ||
+                    (!it.videoId.isNullOrBlank() && it.videoId == currentSong.videoId)
+        }.takeIf { it != -1 } ?: 0
+
+        _uiState.update { it.copy(queue = listOf(currentSong), indeksAktifAntrean = 0) }
+
+        withController { controller ->
+            val count = controller.mediaItemCount
+            if (count > 1) {
+                val currentMediaIndex = controller.currentMediaItemIndex
+                if (currentMediaIndex + 1 < count) {
+                    controller.removeMediaItems(currentMediaIndex + 1, count)
+                }
+                if (currentMediaIndex > 0) {
+                    controller.removeMediaItems(0, currentMediaIndex)
+                }
+            }
+        }
+    }
+
+    /**
+     * Mengalihkan status putar/jeda (Play/Pause).
+     */
+    fun togglePlayPause() {
+        val currentState = _uiState.value
+        if (currentState.currentSong == null) {
+            val firstSong = currentState.queue.firstOrNull() ?: return
+            putar(firstSong, currentState.queue)
+            return
+        }
+
+        withController { controller ->
+            if (controller.isPlaying) {
+                controller.pause()
+            } else {
+                if (controller.playbackState == Player.STATE_IDLE) {
+                    controller.prepare()
+                }
+                controller.play()
+            }
+        }
+    }
+
+    /**
+     * Memutar lagu berikutnya pada antrean.
+     */
+    fun berikutnya() {
+        withController { controller ->
+            controller.seekToNextMediaItem()
+        }
+    }
+
+    /**
+     * Memutar lagu sebelumnya, atau mengulang dari awal jika progres sudah berjalan > 3 detik.
+     */
+    fun sebelumnya() {
+        withController { controller ->
+            controller.seekToPrevious()
+        }
+    }
+
+    /**
+     * Menggeser progres pemutaran ke nilai fraksi tertentu (0f..1f).
+     */
+    fun geserProgres(progres: Float) {
+        withController { controller ->
+            val exoDuration = controller.duration
+            val currentSong = _uiState.value.currentSong
+            val duration = if (exoDuration != C.TIME_UNSET && exoDuration > 0L) {
+                exoDuration
+            } else {
+                currentSong?.durationMs ?: 0L
+            }
+
+            if (duration > 0L) {
+                val targetPosition = (progres.coerceIn(0f, 1f) * duration).toLong()
+                controller.seekTo(targetPosition)
+                _playbackProgress.update {
+                    it.copy(fraction = progres.coerceIn(0f, 1f), positionMs = targetPosition)
+                }
+            } else {
+                _playbackProgress.update { it.copy(fraction = progres.coerceIn(0f, 1f)) }
+            }
+        }
+    }
+
+    /**
+     * Melompat langsung ke posisi waktu tertentu (dalam milidetik).
+     */
+    fun seekToPosition(positionMs: Long) {
+        withController { controller ->
+            val targetMs = positionMs.coerceAtLeast(0L)
+            controller.seekTo(targetMs)
+            val exoDuration = controller.duration
+            val currentSong = _uiState.value.currentSong
+            val duration = if (exoDuration != C.TIME_UNSET && exoDuration > 0L) {
+                exoDuration
+            } else {
+                currentSong?.durationMs ?: 0L
+            }
+            _playbackProgress.update { it.atPosition(targetMs, duration) }
+        }
+    }
+
+    /**
+     * Mengalihkan mode acak (Shuffle).
+     */
+    fun toggleAcak() {
+        withController { controller ->
+            val newShuffle = !controller.shuffleModeEnabled
+            controller.shuffleModeEnabled = newShuffle
+            _uiState.update { it.copy(isShuffle = newShuffle) }
+        }
+    }
+
+    /**
+     * Mengganti mode pengulangan lagu secara bergantian (mati -> semua -> satu lagu -> mati).
+     */
+
+    /**
+     * Menyisipkan lagu di urutan ke-2 antrean (Putar Berikutnya).
+     */
+    fun putarBerikutnya(song: Song) {
+        withController { controller ->
+            var insertIndex = (controller.currentMediaItemIndex + 1).coerceAtMost(controller.mediaItemCount)
+
+            val existingIndex = _uiState.value.queue.indexOfFirst {
+                it.id == song.id || (!song.videoId.isNullOrBlank() && it.videoId == song.videoId)
+            }
+
+            val newQueue = _uiState.value.queue.toMutableList()
+
+            if (existingIndex != -1) {
+                if (existingIndex < insertIndex) {
+                    insertIndex--
+                }
+                if (existingIndex < controller.mediaItemCount) {
+                    controller.removeMediaItem(existingIndex)
+                }
+                newQueue.removeAt(existingIndex)
+            }
+
+            val newMediaItem = createMediaItem(song)
+            controller.addMediaItem(insertIndex, newMediaItem)
+            newQueue.add(insertIndex, song)
+
+            _uiState.update { it.copy(queue = newQueue) }
+            android.widget.Toast.makeText(getApplication(), "Diputar berikutnya", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * Menambahkan lagu ke urutan paling akhir antrean.
+     */
+    fun tambahKeAntrean(song: Song) {
+        withController { controller ->
+            val existingIndex = _uiState.value.queue.indexOfFirst {
+                it.id == song.id || (!song.videoId.isNullOrBlank() && it.videoId == song.videoId)
+            }
+            if (existingIndex != -1) {
+                android.widget.Toast.makeText(getApplication(), "Lagu sudah ada di antrean", android.widget.Toast.LENGTH_SHORT).show()
+                return@withController
+            }
+
+            val newMediaItem = createMediaItem(song)
+            controller.addMediaItem(newMediaItem)
+
+            _uiState.update { it.copy(queue = it.queue + song) }
+            android.widget.Toast.makeText(getApplication(), "Ditambahkan ke antrean", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+
+    fun gantiModeUlang() {
+        withController { controller ->
+            val nextPlayerMode = when (controller.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_OFF
+                else -> Player.REPEAT_MODE_OFF
+            }
+            controller.repeatMode = nextPlayerMode
+            val nextUiMode = when (nextPlayerMode) {
+                Player.REPEAT_MODE_ALL -> RepeatMode.ALL
+                Player.REPEAT_MODE_ONE -> RepeatMode.ONE
+                else -> RepeatMode.OFF
+            }
+            _uiState.update { it.copy(repeatMode = nextUiMode) }
+        }
+    }
+
+    // TAMBAHAN: Fungsi-fungsi kontrol Timer Tidur
+    fun setSleepTimer(minutes: Int) {
+        SleepTimerManager.startTimer(minutes)
+    }
+
+    fun setSleepTimerUntilEnd() {
+        SleepTimerManager.startUntilEndOfSong()
+    }
+
+    fun cancelSleepTimer() {
+        SleepTimerManager.cancelTimer()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        positionTrackerJob?.cancel()
+        positionTrackerJob = null
+        mediaController?.removeListener(playerListener)
+        mediaController = null
+        controllerFuture?.let { future ->
+            MediaController.releaseFuture(future)
+            controllerFuture = null
+        }
+    }
+}
