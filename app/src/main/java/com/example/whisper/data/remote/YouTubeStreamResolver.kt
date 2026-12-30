@@ -316,7 +316,7 @@ object YouTubeStreamResolver {
             e.message ?: e.javaClass.simpleName
         }
 
-        Log.w(TAG, "VIDEO fallback audio alasan=$alasan")
+        Log.w(TAG, "video: resolusi gagal; beralih ke audio")
         return resolve(videoId, pakaiAsli = true).also { logResolveVideo(videoId, it, null) }
     }
 
@@ -413,8 +413,8 @@ object YouTubeStreamResolver {
                 baris(stream, if (stream.isVideoOnly()) "hanyaVideo" else "gabungan")
             } + streamInfo.videoOnlyStreams.orEmpty().map { baris(it, "hanyaVideo") }
 
-            Log.i(TAG, ringkasan(videoId, daftar, streamInfo.audioStreams.orEmpty().size))
-            barisDetail(videoId, daftar).forEach { Log.i(TAG, it) }
+            Log.i(TAG, "video: kandidat=${daftar.size}, audio=${streamInfo.audioStreams.orEmpty().size}")
+            barisDetail(videoId, daftar).forEach { Log.i(TAG, "video: kandidat diperiksa") }
         } catch (_: Exception) {
             // Diagnostik tidak boleh mengubah hasil resolve, termasuk saat Log.i gagal.
         }

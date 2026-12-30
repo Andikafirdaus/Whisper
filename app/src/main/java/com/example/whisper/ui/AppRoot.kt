@@ -41,6 +41,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -64,6 +65,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.whisper.data.local.MoodCoverCache
 import com.example.whisper.data.local.getSongKey
 import com.example.whisper.data.model.Song
 import com.example.whisper.ui.components.AddToPlaylistSheet
@@ -80,17 +82,13 @@ import com.example.whisper.ui.screens.AlbumScreen
 import com.example.whisper.ui.screens.ArtistReleasesScreen
 import com.example.whisper.ui.screens.ArtistScreen
 import com.example.whisper.ui.screens.ArtistSongsScreen
-import com.example.whisper.ui.screens.FavoritesListScreen
-import com.example.whisper.ui.screens.HistoryListScreen
 import com.example.whisper.ui.screens.HomeScreen
 import com.example.whisper.ui.screens.CreditScreen
 import com.example.whisper.ui.screens.LibraryScreen
-import com.example.whisper.ui.screens.LocalDeviceSongsScreen
 import com.example.whisper.ui.screens.MoodScreen
 import com.example.whisper.ui.screens.OnlinePlaylistScreen
 import com.example.whisper.ui.screens.PlayerScreen
 import com.example.whisper.ui.screens.PlaylistScreen
-import com.example.whisper.ui.screens.PlaylistsListScreen
 import com.example.whisper.ui.screens.SearchScreen
 import com.example.whisper.ui.screens.SettingsScreen
 import com.example.whisper.ui.screens.TogetherScreen
@@ -104,6 +102,8 @@ import com.example.whisper.ui.theme.TextSecondary
 import com.example.whisper.ui.theme.OnAccent
 import com.example.whisper.utils.formatDurasi
 import com.example.whisper.utils.UpdateHelper
+import com.example.whisper.ui.components.UpdateDialog
+import com.example.whisper.viewmodels.UpdateViewModel
 import com.example.whisper.viewmodels.HomeViewModel
 import com.example.whisper.viewmodels.LibraryViewModel
 import com.example.whisper.viewmodels.PlayerViewModel
@@ -130,6 +130,7 @@ import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import com.example.whisper.akun.StatusAkun
+import com.example.whisper.teman.TemanViewModel
 import com.example.whisper.together.ListenTogetherManager
 import com.example.whisper.together.TogetherStatus
 import com.example.whisper.together.UndanganMasuk
@@ -149,7 +150,14 @@ fun AppRoot(
     playlistViewModel: PlaylistViewModel = viewModel()
 ) {
     val homeViewModel: HomeViewModel = viewModel()
+    val updateViewModel: UpdateViewModel = viewModel()
+    val tawaranUpdate by updateViewModel.tawaran.collectAsStateWithLifecycle()
+    val statusUpdate by updateViewModel.status.collectAsStateWithLifecycle()
+    val sedangPeriksaUpdate by updateViewModel.memeriksa.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val sampulSuasana by produceState(emptyMap(), context) {
+        value = MoodCoverCache.loadAll(context)
+    }
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: Screen.Beranda.route
@@ -162,11 +170,12 @@ fun AppRoot(
     )
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, playerViewModel) {
+    DisposableEffect(lifecycle, playerViewModel, updateViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> playerViewModel.matikanVideo(true)
                 Lifecycle.Event.ON_START -> playerViewModel.matikanVideo(false)
+                Lifecycle.Event.ON_RESUME -> updateViewModel.cekIzinKembali()
                 else -> Unit
             }
         }
@@ -177,6 +186,7 @@ fun AppRoot(
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val lyricsState by playerViewModel.lyricsState.collectAsStateWithLifecycle()
     val undanganViewModel: UndanganViewModel = viewModel()
+    val temanViewModel: TemanViewModel = viewModel()
     val statusAkun by undanganViewModel.statusAkun.collectAsStateWithLifecycle()
     val undangan by undanganViewModel.masuk.collectAsStateWithLifecycle()
     val sibukUndangan by undanganViewModel.sibuk.collectAsStateWithLifecycle()
@@ -225,12 +235,14 @@ fun AppRoot(
     // Fungsi helper: apakah animasi harus aktif?
     val shouldAnimate = animationsEnabled
 
-    val isFavorite by playerViewModel.isFavorite(
-        playerState.currentSong ?: Song(id = "", title = "", artist = "")
-    ).collectAsStateWithLifecycle(initialValue = false)
+    val favoriteSong = playerState.currentSong ?: Song(id = "", title = "", artist = "")
+    val favoriteFlow = remember(playerViewModel, favoriteSong.getSongKey()) {
+        playerViewModel.isFavorite(favoriteSong)
+    }
+    val isFavorite by favoriteFlow.collectAsStateWithLifecycle(initialValue = false)
 
-    val rawRecentHistory by playerViewModel.historyRepository.getRecent(50)
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val historyFlow = remember(playerViewModel) { playerViewModel.historyRepository.getRecent(50) }
+    val rawRecentHistory by historyFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val recentlyPlayed = remember(rawRecentHistory) {
         rawRecentHistory.distinctBy { it.getSongKey() }.take(10)
     }
@@ -248,7 +260,6 @@ fun AppRoot(
     var songForAddToPlaylist by remember { mutableStateOf<Song?>(null) }
     var showTimerSheet by remember { mutableStateOf(false) }
 
-    var pendingMood by remember { mutableStateOf<String?>(null) }
 
     var hasRequestedNotificationPermission by rememberSaveable { mutableStateOf(false) }
 
@@ -356,6 +367,7 @@ fun AppRoot(
                 composable(Screen.Beranda.route) {
                     HomeScreen(
                         homeViewModel = homeViewModel,
+                        sampulSuasana = sampulSuasana,
                         recentlyPlayed = recentlyPlayed,
                         onPlaySong = handlePlaySong,
                         onOpenAddToPlaylist = {
@@ -363,7 +375,6 @@ fun AppRoot(
                             songForOptions = it
                         },
                         onOpenSearch = {
-                            pendingMood = null
                             navController.navigate(Screen.Cari.route) {
                                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                                 launchSingleTop = true
@@ -371,12 +382,7 @@ fun AppRoot(
                             }
                         },
                         onSelectMood = { mood ->
-                            pendingMood = mood
-                            navController.navigate(Screen.Cari.route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                            navController.navigate(Screen.Mood.createRoute(mood))
                         },
                         onOpenSettings = openSettings,
                         onNavigateToPlaylist = { browseId ->
@@ -405,57 +411,10 @@ fun AppRoot(
                     )
                 }
 
-                composable(Screen.LaguDiHP.route) {
-                    LocalDeviceSongsScreen(
-                        libraryState = libraryState,
-                        requiredPermission = libraryViewModel.getRequiredPermission(),
-                        onPermissionGranted = libraryViewModel::muat,
-                        onPlaySong = handlePlaySong,
-                        onOpenAddToPlaylist = {
-                            isFromPlayerOptions = false
-                            songForOptions = it
-                        },
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-
-                composable(Screen.DaftarPutarList.route) {
-                    PlaylistsListScreen(
-                        playlistViewModel = playlistViewModel,
-                        onNavigateToPlaylist = { playlistId ->
-                            navController.navigate(Screen.DaftarPutar.createRoute(playlistId))
-                        },
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-
-                composable(Screen.LaguDisukai.route) {
-                    FavoritesListScreen(
-                        playerViewModel = playerViewModel,
-                        onPlaySong = handlePlaySong,
-                        onOpenAddToPlaylist = {
-                            isFromPlayerOptions = false
-                            songForOptions = it
-                        },
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-
-                composable(Screen.RiwayatPutar.route) {
-                    HistoryListScreen(
-                        playerViewModel = playerViewModel,
-                        onPlaySong = handlePlaySong,
-                        onOpenAddToPlaylist = {
-                            isFromPlayerOptions = false
-                            songForOptions = it
-                        },
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-
                 composable(Screen.Together.route) {
                     TogetherScreen(
                         laguRuang = playerState.currentSong,
+                        temanViewModel = temanViewModel,
                         undanganViewModel = undanganViewModel,
                         undangan = undangan,
                         onGabungUndangan = gabungUndangan,
@@ -467,9 +426,8 @@ fun AppRoot(
                     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
                     SearchScreen(
                         rekomendasi = homeState.forYouSongs,
+                        sampulSuasana = sampulSuasana,
                         laguDiputar = playerState.currentSong.takeIf { playerState.isPlaying },
-                        initialMood = pendingMood,
-                        onMoodConsumed = { pendingMood = null },
                         onPlaySong = handlePlaySong,
                         onNavigateToArtist = { browseId ->
                             navController.navigate(Screen.Artis.createRoute(browseId))
@@ -491,6 +449,7 @@ fun AppRoot(
                     val moodName = backStackEntry.arguments?.getString("moodName") ?: return@composable
                     MoodScreen(
                         moodName = moodName,
+                        animationsEnabled = shouldAnimate,
                         onBack = { navController.popBackStack() },
                         onNavigateToPlaylist = { browseId ->
                             navController.navigate(Screen.OnlinePlaylist.createRoute(browseId))
@@ -537,7 +496,9 @@ fun AppRoot(
                         onOpenTimer = { showTimerSheet = true },
                         playerViewModel = playerViewModel,
                         onBack = { navController.popBackStack() },
-                        onOpenCredit = { navController.navigate(Screen.Credit.route) }
+                        onOpenCredit = { navController.navigate(Screen.Credit.route) },
+                        sedangPeriksaUpdate = sedangPeriksaUpdate,
+                        onPeriksaUpdate = updateViewModel::tampilkanHasilCek
                     )
                 }
 
@@ -775,7 +736,7 @@ fun AppRoot(
                 song = playerState.currentSong,
                 isPlaying = playerState.isPlaying,
                 isBuffering = playerState.isBuffering,
-                progress = playerState.progress,
+                playbackProgress = playerViewModel.playbackProgress,
                 shouldAnimate = shouldAnimate,
                 onOpenPlayer = { animateExpansionTo(true, 0f) },
                 onTogglePlayPause = {
@@ -841,6 +802,8 @@ fun AppRoot(
                     }
             ) {
                 PlayerScreenContents(
+                    isAutoRadioEnabled = isAutoRadioEnabled,
+                    autoMixEnabled = autoMixEnabled,
                     playerState = playerState,
                     lyricsState = lyricsState,
                     isLyricsEnabled = isLyricsEnabled,
@@ -849,13 +812,9 @@ fun AppRoot(
                     expansion = { expansion.value },
                     requestNotificationPermissionIfNeeded = requestNotificationPermissionIfNeeded,
                     playerViewModel = playerViewModel,
+                    temanViewModel = temanViewModel,
+                    undanganViewModel = undanganViewModel,
                     onPlayerClose = { animateExpansionTo(false, 0f) },
-                    onOpenTogether = {
-                        animateExpansionTo(false, 0f)
-                        if (currentRoute != Screen.Together.route) {
-                            navController.navigate(Screen.Together.route) { launchSingleTop = true }
-                        }
-                    },
                     onOpenSettings = {
                         animateExpansionTo(false, 0f)
                         openSettings()
@@ -1077,10 +1036,15 @@ fun AppRoot(
             )
         }
     }
+    if (navBackStackEntry != null) {
+        tawaranUpdate?.let { UpdateDialog(it, statusUpdate, updateViewModel) }
+    }
 }
 
 @Composable
-fun PlayerScreenContents(
+internal fun PlayerScreenContents(
+    isAutoRadioEnabled: Boolean,
+    autoMixEnabled: Boolean,
     playerState: com.example.whisper.viewmodels.PlayerUiState,
     lyricsState: com.example.whisper.data.model.LyricsUiState,
     isLyricsEnabled: Boolean,
@@ -1089,8 +1053,9 @@ fun PlayerScreenContents(
     expansion: () -> Float = { 1f },
     requestNotificationPermissionIfNeeded: () -> Unit,
     playerViewModel: PlayerViewModel,
+    temanViewModel: TemanViewModel,
+    undanganViewModel: UndanganViewModel,
     onPlayerClose: () -> Unit,
-    onOpenTogether: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAddToPlaylist: () -> Unit,
     onNavigateToArtist: (String) -> Unit,
@@ -1102,8 +1067,7 @@ fun PlayerScreenContents(
         PlayerScreen(
             song = song,
             isPlaying = playerState.isPlaying,
-            progress = playerState.progress,
-            currentPositionMs = playerState.currentPositionMs,
+            playbackProgress = playerViewModel.playbackProgress,
             lyricsState = lyricsState,
             isBuffering = playerState.isBuffering,
             isLyricsEnabled = isLyricsEnabled,
@@ -1112,6 +1076,11 @@ fun PlayerScreenContents(
             isFavorite = isFavorite,
             queue = playerState.queue,
             isRadioQueue = playerState.isRadioQueue,
+            queueIndex = playerState.indeksAktifAntrean,
+            isAutoRadioEnabled = isAutoRadioEnabled,
+            autoMixEnabled = autoMixEnabled,
+            onToggleAutoRadio = { playerViewModel.setAutoRadioEnabled(!playerViewModel.isAutoRadioEnabled.value) },
+            onToggleAutoMix = { playerViewModel.setAutoMixEnabled(!playerViewModel.autoMixEnabled.value) },
             animationsEnabled = animationsEnabled,
             itemVideo = playerState.itemVideo,
             punyaTrackVideo = playerState.punyaTrackVideo,
@@ -1136,11 +1105,13 @@ fun PlayerScreenContents(
             onToggleFavorite = { playerViewModel.toggleFavorite(song) },
             onJumpToQueue = playerViewModel::lompatKeAntrean,
             onRemoveFromQueue = playerViewModel::hapusDariAntrean,
+            onMoveInQueue = playerViewModel::pindahLaguAntrean,
             onClearQueue = playerViewModel::bersihkanAntrean,
             onOpenAddToPlaylist = onOpenAddToPlaylist,
             onNavigateToArtist = onNavigateToArtist,
             onNavigateToAlbum = onNavigateToAlbum,
-            onOpenTogether = onOpenTogether,
+            temanViewModel = temanViewModel,
+            undanganViewModel = undanganViewModel,
             onOpenSettings = onOpenSettings
         )
     }

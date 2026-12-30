@@ -28,6 +28,11 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import android.os.Bundle
+import android.os.Process
+import com.example.whisper.together.TogetherStatus
 import com.example.whisper.MainActivity
 import com.example.whisper.data.remote.PasanganVideo
 import com.example.whisper.data.remote.ResolvedStream
@@ -64,6 +69,7 @@ class MusicService : MediaSessionService() {
         // blend tidak diizinkan / gagal, atau mode Sederhana. Tidak lagi membaca
         // pengaturan crossfade pengguna.
         const val FALLBACK_FADE_MS: Long = 3_000L
+        internal val PINDAH_ANTREAN = SessionCommand("com.example.whisper.PINDAH_ANTREAN", Bundle.EMPTY)
         private const val BEAT_ALIGN_ENABLED: Boolean = true
         private const val BEAT_ALIGN_LATENCY_COMP_MS: Long = JedaMulaiEstimator.DEFAULT_COMPENSATION_MS
         private const val BASS_SWAP_ENABLED: Boolean = true
@@ -415,6 +421,23 @@ class MusicService : MediaSessionService() {
 
         // 5. Callback MediaSession untuk memastikan MediaItem dari MediaController tidak kehilangan URI
         val sessionCallback = object : MediaSession.Callback {
+            override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+                if (controller.uid != Process.myUid()) return super.onConnect(session, controller)
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                        .add(PINDAH_ANTREAN).build())
+                    .build()
+            }
+
+            override fun onCustomCommand(
+                session: MediaSession, controller: MediaSession.ControllerInfo, command: SessionCommand, args: Bundle
+            ): ListenableFuture<SessionResult> {
+                if (command != PINDAH_ANTREAN) return super.onCustomCommand(session, controller, command, args)
+                val hasil = if (controller.uid == Process.myUid()) pindahAntrean(args)
+                    else HasilPindahAntrean.IZIN_DITOLAK
+                return Futures.immediateFuture(SessionResult(kodeHasilPindahAntrean(hasil)))
+            }
+
             override fun onAddMediaItems(
                 mediaSession: MediaSession,
                 controller: MediaSession.ControllerInfo,
@@ -471,6 +494,36 @@ class MusicService : MediaSessionService() {
         }
     }
 
+    private fun pindahAntrean(args: Bundle): HasilPindahAntrean {
+        val player = activePlayer ?: return HasilPindahAntrean.STATUS_TIDAK_VALID
+        if (ListenTogetherManager.uiState.value.status != TogetherStatus.TidakTerhubung ||
+            isAutoMixBlending || isFadingOut || isFadingIn || blendPhase == BlendPhase.SESUDAH_HANDOFF) {
+            return HasilPindahAntrean.STATUS_TIDAK_VALID
+        }
+        val aktif = player.currentMediaItemIndex
+        val dari = args.getInt("dari", -1)
+        val ke = args.getInt("ke", -1)
+        val urutan = args.getStringArrayList("urutan") ?: return HasilPindahAntrean.ARGUMEN_TIDAK_VALID
+        if (aktif != args.getInt("aktif", -1) || aktif !in 0 until player.mediaItemCount ||
+            dari !in (aktif + 1) until player.mediaItemCount || ke !in (aktif + 1) until player.mediaItemCount ||
+            urutan.size != player.mediaItemCount || urutan.indices.any { urutan[it] != player.getMediaItemAt(it).mediaId }) {
+            return HasilPindahAntrean.ARGUMEN_TIDAK_VALID
+        }
+        if (dari == ke) return HasilPindahAntrean.BERHASIL
+
+        // Standby menyimpan seluruh timeline, bukan hanya item berikutnya.
+        // Stop jalur standby yang ada; monitor menyiapkannya kembali dari urutan baru.
+        if (transitionMediaId != null) {
+            val standby = transitionController
+            if (standby?.player === player) return HasilPindahAntrean.STATUS_TIDAK_VALID
+            standby?.buangPersiapanStandby()
+            transitionMediaId = null
+        }
+        player.moveMediaItem(dari, ke)
+        scheduleNextTrackPrefetch(player)
+        return HasilPindahAntrean.BERHASIL
+    }
+
     private fun beriPesanGagal(pesan: String) {
         Toast.makeText(this, pesan, Toast.LENGTH_SHORT).show()
     }
@@ -498,8 +551,8 @@ class MusicService : MediaSessionService() {
         Log.w(
             "MusikPlayer",
             "HTTP audio id=*** client=${stream?.clientName ?: "-"} umurDetik=${umurDetik ?: "-"} " +
-                "pot=${"pot" in namaParameter} parameter=$namaParameter kodeHTTP=${http.responseCode} " +
-                "requestHeader=$namaRequest responsHeader=$namaRespons Content-Type=${tipe ?: "-"} " +
+                "pot=[disamarkan] parameter=[disamarkan] kodeHTTP=${http.responseCode} " +
+                "requestHeader=[disamarkan] responsHeader=[disamarkan] Content-Type=[disamarkan] " +
                 "Content-Length=${panjang ?: "-"} percobaan=$percobaan keputusan=$aksi"
         )
     }
@@ -1013,11 +1066,13 @@ class MusicService : MediaSessionService() {
         prefetchJob = serviceScope.launch(Dispatchers.IO) {
             for (videoId in idPrefetchAudio) {
                 if (!isActive) break
-                if (YouTubeStreamResolver.getCached(videoId) != null) continue
                 try {
+                    if (YouTubeStreamResolver.getCached(videoId) != null) continue
                     Log.d("MusikPlayer", "prefetch mulai")
                     YouTubeStreamResolver.resolve(videoId)
                     Log.d("MusikPlayer", "prefetch selesai")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.w("MusikPlayer", "prefetch gagal: ${e.javaClass.simpleName}")
                 }
@@ -1412,7 +1467,7 @@ class MusicService : MediaSessionService() {
             plan = computedPlan
             Log.d(
                 "MusikPlayer",
-                "AUTOMIX SPIKE-C4 rencana A=$idA B=$idB sejajar=${computedPlan.sejajar} alasan=${computedPlan.alasan} " +
+                "AUTOMIX SPIKE-C4 rencana A=[disamarkan] B=[disamarkan] sejajar=${computedPlan.sejajar} alasan=${computedPlan.alasan} " +
                     "posA=$posA blend=$blendMs geser=${computedPlan.geserMs} targetA=${computedPlan.targetPosAMs} " +
                     "panggil=${computedPlan.panggilPosAMs} komp=$kompensasiMulaiMs " +
                     "ketukA=${"%.3f".format(java.util.Locale.US, computedPlan.ketukASec)} " +
@@ -1421,7 +1476,7 @@ class MusicService : MediaSessionService() {
                     "geseranUjung=${"%.0f".format(java.util.Locale.US, computedPlan.geseranUjungMs)}"
             )
         } catch (e: Throwable) {
-            Log.w("MusikPlayer", "AUTOMIX SPIKE-C4 rencana gagal: ${e.message ?: e.javaClass.simpleName}")
+            Log.w("MusikPlayer", "AUTOMIX SPIKE-C4 rencana gagal: ${e.javaClass.simpleName}")
         }
 
         val alignPlan = plan
@@ -2142,7 +2197,7 @@ class MusicService : MediaSessionService() {
             Log.d(
                 "MusikPlayer",
                 "AUTOMIX state setelah tukar peran: activeIndex=${activePlayer?.currentMediaItemIndex} " +
-                    "activeId=${activePlayer?.currentMediaItem?.mediaId} transitionMediaId=$transitionMediaId " +
+                    "activeId=[disamarkan] transitionMediaId=[disamarkan] " +
                     "isBlending=$isAutoMixBlending blendPhase=$blendPhase " +
                     "standbyState=${controller.playbackState} standbyIndex=${controller.currentMediaItemIndex()}"
             )

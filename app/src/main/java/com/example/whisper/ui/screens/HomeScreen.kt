@@ -24,6 +24,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.whisper.data.local.MoodCoverCache
+import com.example.whisper.data.local.SampulSuasana
 import com.example.whisper.data.local.getSongKey
 import com.example.whisper.data.model.Song
 import com.example.whisper.ui.components.LocalTinggiDok
@@ -34,7 +36,8 @@ import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(
+internal fun HomeScreen(
+    sampulSuasana: Map<String, SampulSuasana>,
     recentlyPlayed: List<Song> = emptyList(),
     onPlaySong: (Song, List<Song>) -> Unit = { _, _ -> },
     onOpenAddToPlaylist: (Song) -> Unit = {},
@@ -64,7 +67,7 @@ fun HomeScreen(
         buildHeroPages(recent, state.forYouSongs, state.forYouStatus)
     }
     val jam = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
-    val moods = listOf("Sedih", "Galau", "Santai", "Semangat", "Fokus", "Romantis", "Pesta", "Tidur")
+    val moods = MoodCoverCache.moods
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -118,8 +121,10 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = PaddingSampingBeranda),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(moods, key = { "mood_$it" }) { mood ->
-                            MoodHeroCard(index = moods.indexOf(mood), label = mood, onClick = { onSelectMood(mood) })
+                        items(moods, key = { it.id }) { mood ->
+                            MoodHeroCard(moods.indexOf(mood), mood.title, sampulSuasana[mood.id]) {
+                                onSelectMood(mood.title)
+                            }
                         }
                     }
                 }

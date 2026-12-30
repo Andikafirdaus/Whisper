@@ -17,6 +17,8 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.media3.session.SessionResult
+import android.os.Bundle
 import com.example.whisper.data.local.AppDatabase
 import com.example.whisper.data.local.getSongKey
 import com.example.whisper.data.model.JenisLagu
@@ -81,8 +83,6 @@ enum class QueueSource {
 data class PlayerUiState(
     val currentSong: Song? = null,
     val isPlaying: Boolean = false,
-    val progress: Float = 0f, // 0f .. 1f
-    val currentPositionMs: Long = 0L,
     val queue: List<Song> = emptyList(),
     val isShuffle: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
@@ -91,7 +91,8 @@ data class PlayerUiState(
     val itemVideo: Boolean = false,
     val punyaTrackVideo: Boolean = false,
     val lebarVideo: Int = 0,
-    val tinggiVideo: Int = 0
+    val tinggiVideo: Int = 0,
+    val indeksAktifAntrean: Int = -1
 )
 
 /**
@@ -102,6 +103,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    private val _playbackProgress = MutableStateFlow(PlayerProgressState())
+    internal val playbackProgress: StateFlow<PlayerProgressState> = _playbackProgress.asStateFlow()
 
     // TAMBAHAN: StateFlow untuk membaca status timer tidur dari SleepTimerManager
     val sleepTimerState: StateFlow<SleepTimerState> = SleepTimerManager.state
@@ -192,8 +196,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // Pencatatan "putaran": lagu dianggap diputar jika minimal min(30detik, 50% durasi) terdengar, satu kali per transisi lagu
-    private var historyTrackSongId: String? = null
-    private var historyTrackStartMs: Long = 0L
+    private var sampelRiwayatPutar = SampelRiwayatPutar()
     private var historyRecordedForCurrent: Boolean = false
 
     private var queueSource: QueueSource = QueueSource.COLLECTION
@@ -241,6 +244,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) sampelRiwayatPutar = sampelRiwayatPutar.copy(posisiMs = null)
             _uiState.update { it.copy(isPlaying = isPlaying) }
         }
 
@@ -268,14 +272,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             loadLyricsForSong(matchedSong, pakaiIdAsli(mediaItem))
 
             // Reset pelacak riwayat untuk lagu baru saat transisi
-            historyTrackSongId = null
+            sampelRiwayatPutar = SampelRiwayatPutar()
             historyRecordedForCurrent = false
 
+            _playbackProgress.value = PlayerProgressState(durationMs = matchedSong?.durationMs ?: 0L)
             _uiState.update {
                 it.copy(
                     currentSong = matchedSong,
-                    progress = 0f,
-                    currentPositionMs = 0L,
                     isBuffering = false,
                     itemVideo = adalahItemVideo(mediaItem),
                     punyaTrackVideo = mediaController?.currentTracks?.isTypeSelected(C.TRACK_TYPE_VIDEO) == true,
@@ -294,6 +297,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             fetchAndAppendRadio(lastVideoId, queueGeneration)
                         }
                     }
+                }
+            }
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_POSITION_DISCONTINUITY)) {
+                _uiState.update {
+                    it.copy(indeksAktifAntrean = indeksAktifAntrean(it.queue,
+                        player.currentMediaItemIndex, player.currentMediaItem?.mediaId))
                 }
             }
         }
@@ -318,7 +331,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (playbackState == Player.STATE_ENDED) {
                 val state = _uiState.value
                 if (state.repeatMode == RepeatMode.OFF) {
-                    _uiState.update { it.copy(isPlaying = false, progress = 1f) }
+                    _playbackProgress.update { it.copy(fraction = 1f) }
+                    _uiState.update { it.copy(isPlaying = false) }
                 }
             }
         }
@@ -348,7 +362,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         action(controller)
                     }
                 } catch (e: Exception) {
-                    Log.e("MusikPlayer", "Gagal menginisialisasi MediaController: ${e.message}", e)
+                    Log.e("MusikPlayer", "Gagal menginisialisasi MediaController: ${e.javaClass.simpleName}")
                 }
             },
             ContextCompat.getMainExecutor(application)
@@ -421,9 +435,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         loadLyricsForSong(matchedSong, pakaiIdAsli(currentItem))
 
+        if (matchedSong != null) _playbackProgress.update { it.copy(durationMs = matchedSong.durationMs) }
         _uiState.update {
             it.copy(
                 currentSong = matchedSong ?: it.currentSong,
+                indeksAktifAntrean = indeksAktifAntrean(it.queue, controller.currentMediaItemIndex, currentMediaId),
                 isPlaying = controller.isPlaying,
                 isShuffle = controller.shuffleModeEnabled,
                 repeatMode = repeatMode,
@@ -439,8 +455,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun startPositionTracker() {
         positionTrackerJob?.cancel()
         positionTrackerJob = viewModelScope.launch {
+            val intervalMs = 250L
             while (isActive) {
-                delay(250L)
+                delay(intervalMs)
                 val controller = mediaController
                 if (controller != null && controller.isPlaying) {
                     val currentPosition = controller.currentPosition.coerceAtLeast(0L)
@@ -458,40 +475,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         currentSong
                     }
 
-                    val progress = if (duration > 0L) {
-                        (currentPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-                    } else {
-                        0f
+                    _playbackProgress.update {
+                        it.copy(durationMs = updatedSong?.durationMs ?: 0L).atPosition(currentPosition, duration)
                     }
-
-                    _uiState.update {
-                        it.copy(
-                            currentSong = updatedSong,
-                            progress = progress,
-                            currentPositionMs = currentPosition
-                        )
+                    if (updatedSong != currentSong) {
+                        _uiState.update { it.copy(currentSong = updatedSong) }
                     }
 
                     // Pelacak riwayat: catat saat minimal min(30000ms, 50% durasi) telah terdengar
                     if (!historyRecordedForCurrent && currentSong != null) {
                         val songKey = currentSong.videoId?.takeIf { it.isNotBlank() } ?: currentSong.id
-                        if (historyTrackSongId != songKey) {
-                            historyTrackSongId = songKey
-                            historyTrackStartMs = currentPosition
+                        val sebelumnya = sampelRiwayatPutar
+                        sampelRiwayatPutar = sebelumnya.tick(songKey, currentPosition, true, intervalMs)
+                        val threshold = if (duration > 0L) {
+                            minOf(30_000L, duration / 2)
                         } else {
-                            val listened = currentPosition - historyTrackStartMs
-                            val threshold = if (duration > 0L) {
-                                minOf(30_000L, duration / 2)
-                            } else {
-                                30_000L
-                            }
-                            if (listened >= threshold) {
-                                historyRecordedForCurrent = true
-                                val songToRecord = updatedSong ?: currentSong
-                                Log.d("MusikPlayer", "riwayat tersimpan songKey=$songKey")
-                                viewModelScope.launch(Dispatchers.IO) {
-                                    historyRepository.addHistory(songToRecord)
-                                }
+                            30_000L
+                        }
+                        if (sebelumnya.kunciLagu == songKey && sampelRiwayatPutar.waktuDengarMs >= threshold) {
+                            historyRecordedForCurrent = true
+                            val songToRecord = updatedSong ?: currentSong
+                            Log.d("MusikPlayer", "riwayat: ambang putar tercapai")
+                            viewModelScope.launch(Dispatchers.IO) {
+                                historyRepository.addHistory(songToRecord)
                             }
                         }
                     }
@@ -576,7 +582,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w("MusikPlayer", "Gagal menghapus lyrics_cache untuk $idLama", e)
+                    Log.w("MusikPlayer", "Gagal menghapus lyrics_cache untuk [disamarkan]" + " (${e.javaClass.simpleName})")
                 }
                 AutoMixAnalysisSpike.hapusProfil(getApplication(), idLama)
                 YouTubeStreamResolver.invalidate(idLama)
@@ -599,10 +605,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         song.videoId?.let { playedVideoIds.add(it) }
 
         // Reset pelacak riwayat untuk lagu baru
-        historyTrackSongId = null
+        sampelRiwayatPutar = SampelRiwayatPutar()
         historyRecordedForCurrent = false
 
-        Log.d("MusikPlayer", "putar() videoId=${song.videoId ?: song.id} idx=$initialIndex gen=$currentGen sumber=${queueSource.name}")
+        Log.d("MusikPlayer", "putar() videoId=[disamarkan] idx=$initialIndex gen=$currentGen sumber=${queueSource.name}")
 
         val mediaItems = playableSongs.mapIndexed { index, item ->
             createMediaItem(item, pakaiAsli && index == initialIndex)
@@ -612,12 +618,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val targetSong = playableSongs[initialIndex]
         loadLyricsForSong(targetSong, pakaiAsli)
 
+        _playbackProgress.value = PlayerProgressState(durationMs = targetSong.durationMs)
         _uiState.update {
             it.copy(
                 queue = playableSongs,
+                indeksAktifAntrean = initialIndex,
                 currentSong = targetSong,
-                progress = 0f,
-                currentPositionMs = 0L,
                 isBuffering = true,
                 isRadioQueue = isRadio
             )
@@ -718,7 +724,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
             } catch (e: Exception) {
-                Log.w("MusikPlayer", "Gagal memuat auto radio untuk videoId=$seedVideoId: ${e.message}")
+                Log.w("MusikPlayer", "Gagal memuat auto radio untuk videoId=$seedVideoId: ${e.javaClass.simpleName}")
             } finally {
                 isFetchingRadio = false
             }
@@ -732,11 +738,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val currentQueue = _uiState.value.queue
         if (index !in currentQueue.indices) return
         val targetSong = currentQueue[index]
+        _playbackProgress.value = PlayerProgressState(durationMs = targetSong.durationMs)
         _uiState.update {
             it.copy(
                 currentSong = targetSong,
-                progress = 0f,
-                currentPositionMs = 0L,
+                indeksAktifAntrean = index,
                 isBuffering = true
             )
         }
@@ -753,17 +759,57 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /**
      * Menghapus lagu pada indeks tertentu dari antrean.
      */
-    fun hapusDariAntrean(index: Int) {
-        val currentQueue = _uiState.value.queue
-        if (index !in currentQueue.indices) return
-        val updatedQueue = currentQueue.toMutableList()
-        updatedQueue.removeAt(index)
-        _uiState.update { it.copy(queue = updatedQueue) }
-        withController { controller ->
-            if (index < controller.mediaItemCount) {
-                controller.removeMediaItem(index)
-            }
+    fun pindahLaguAntrean(aktif: Int, snapshot: List<Song>, dari: Int, ke: Int, selesai: (Boolean) -> Unit) {
+        val controller = mediaController
+        val asal = indeksAbsolutAntrean(aktif, snapshot.size, dari)
+        val tujuan = indeksAbsolutAntrean(aktif, snapshot.size, ke)
+        val command = MusicService.PINDAH_ANTREAN
+        if (controller == null || asal == null || tujuan == null || _uiState.value.queue != snapshot ||
+            !controller.isSessionCommandAvailable(command)) {
+            selesai(false)
+            return
         }
+        if (asal == tujuan) {
+            selesai(true)
+            return
+        }
+        val urutan = ArrayList(snapshot.map { if (it.contentUri.isNullOrEmpty()) it.videoId ?: it.id else it.id })
+        val args = Bundle().apply {
+            putInt("aktif", aktif)
+            putInt("dari", asal)
+            putInt("ke", tujuan)
+            putStringArrayList("urutan", urutan)
+        }
+        val generasi = queueGeneration
+        val future = controller.sendCustomCommand(command, args)
+        future.addListener({
+            val berhasil = try {
+                future.get().resultCode == SessionResult.RESULT_SUCCESS
+            } catch (_: Exception) {
+                false
+            }
+            val state = _uiState.value
+            // Radio mungkin sudah menambah item di ekor selama perintah diproses.
+            val diterapkan = berhasil && generasi == queueGeneration && state.queue.take(snapshot.size) == snapshot
+            if (diterapkan) {
+                _uiState.update { it.copy(queue = urutanSetelahPindah(it.queue, asal, tujuan)) }
+            }
+            selesai(diterapkan)
+        }, ContextCompat.getMainExecutor(getApplication()))
+    }
+
+    fun hapusDariAntrean(index: Int, lagu: Song): Boolean {
+        val controller = mediaController ?: return false
+        val currentQueue = _uiState.value.queue
+        val aktif = indeksAktifAntrean(currentQueue, controller.currentMediaItemIndex, controller.currentMediaItem?.mediaId)
+        if (!bolehHapusAntrean(currentQueue, aktif, index, lagu) ||
+            !controller.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS) ||
+            controller.mediaItemCount != currentQueue.size) return false
+        val mediaId = controller.getMediaItemAt(index).mediaId
+        if (mediaId != lagu.id && mediaId != lagu.videoId) return false
+        _uiState.update { it.copy(queue = currentQueue.toMutableList().apply { removeAt(index) }) }
+        controller.removeMediaItem(index)
+        return true
     }
 
     /**
@@ -777,7 +823,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     (!it.videoId.isNullOrBlank() && it.videoId == currentSong.videoId)
         }.takeIf { it != -1 } ?: 0
 
-        _uiState.update { it.copy(queue = listOf(currentSong)) }
+        _uiState.update { it.copy(queue = listOf(currentSong), indeksAktifAntrean = 0) }
 
         withController { controller ->
             val count = controller.mediaItemCount
@@ -850,14 +896,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (duration > 0L) {
                 val targetPosition = (progres.coerceIn(0f, 1f) * duration).toLong()
                 controller.seekTo(targetPosition)
-                _uiState.update {
-                    it.copy(
-                        progress = progres.coerceIn(0f, 1f),
-                        currentPositionMs = targetPosition
-                    )
+                _playbackProgress.update {
+                    it.copy(fraction = progres.coerceIn(0f, 1f), positionMs = targetPosition)
                 }
             } else {
-                _uiState.update { it.copy(progress = progres.coerceIn(0f, 1f)) }
+                _playbackProgress.update { it.copy(fraction = progres.coerceIn(0f, 1f)) }
             }
         }
     }
@@ -876,17 +919,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 currentSong?.durationMs ?: 0L
             }
-            val progress = if (duration > 0L) {
-                (targetMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-            _uiState.update {
-                it.copy(
-                    progress = progress,
-                    currentPositionMs = targetMs
-                )
-            }
+            _playbackProgress.update { it.atPosition(targetMs, duration) }
         }
     }
 

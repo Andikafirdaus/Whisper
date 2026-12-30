@@ -110,7 +110,7 @@ object ArtistArtworkApi {
 
     private suspend fun lookupNetwork(artistName: String): NetworkOutcome {
         val apple = runCatching { findApple(artistName) }
-            .onFailure { Log.w(TAG, "Apple lookup gagal: ${it.message}") }
+            .onFailure { Log.w(TAG, "Apple lookup gagal: ${it.javaClass.simpleName}") }
             .getOrNull() ?: SourceResult.NetworkFailed
 
         if (apple is SourceResult.Hit &&
@@ -120,7 +120,7 @@ object ArtistArtworkApi {
         }
 
         val deezer = runCatching { findDeezer(artistName) }
-            .onFailure { Log.w(TAG, "Deezer lookup gagal: ${it.message}") }
+            .onFailure { Log.w(TAG, "Deezer lookup gagal: ${it.javaClass.simpleName}") }
             .getOrNull() ?: SourceResult.NetworkFailed
 
         if (deezer is SourceResult.Hit && deezer.artwork.heroUrl != null) {
@@ -306,7 +306,7 @@ object ArtistArtworkApi {
                 put("source", artwork.source)
             }
             file.writeText(json.toString())
-        }.onFailure { Log.w(TAG, "writeDiskFound gagal: ${it.message}") }
+        }.onFailure { Log.w(TAG, "writeDiskFound gagal: ${it.javaClass.simpleName}") }
     }
 
     private fun writeDiskEmpty(key: String) {
@@ -319,6 +319,6 @@ object ArtistArtworkApi {
                 put("found", false)
             }
             file.writeText(json.toString())
-        }.onFailure { Log.w(TAG, "writeDiskEmpty gagal: ${it.message}") }
+        }.onFailure { Log.w(TAG, "writeDiskEmpty gagal: ${it.javaClass.simpleName}") }
     }
 }

@@ -171,8 +171,8 @@ object LrclibApi {
 
         Log.d(
             TAG,
-            "Memulai pencarian LRCLIB: judul='$normalizedTitle' (asli='$title'), " +
-                    "artis='$primaryArtist' (asli='$artist'), durasi=${durationSeconds}s"
+            "Memulai pencarian LRCLIB: judul='[disamarkan]' (asli='[disamarkan]'), " +
+                    "artis='[disamarkan]' (asli='[disamarkan]'), durasi=${durationSeconds}s"
         )
 
         if (normalizedTitle.isEmpty() || primaryArtist.isEmpty()) {
@@ -183,7 +183,7 @@ object LrclibApi {
         // ── (a) api/get dengan artis utama + judul + durasi TANPA album ──
         var attemptResult: LrclibResult? = null
         try {
-            Log.d(TAG, "[Langkah a] Mencoba /api/get: track_name='$normalizedTitle', artist_name='$primaryArtist', duration=${durationSeconds}s (tanpa album)")
+            Log.d(TAG, "[Langkah a] Mencoba /api/get: track_name='[disamarkan]', artist_name='[disamarkan]', duration=${durationSeconds}s (tanpa album)")
             val resultA = executeGetRequest(normalizedTitle, primaryArtist, durationSeconds)
             when (resultA) {
                 is LrclibResult.Found -> {
@@ -193,7 +193,7 @@ object LrclibApi {
                         "[Langkah a] /api/get berhasil: durasi=${durationSeconds}s, synced=$hasSynced"
                     )
                     if (hasSynced) {
-                        Log.d(TAG, "[Langkah a] Lirik sinkron ditemukan dari /api/get untuk '$normalizedTitle'")
+                        Log.d(TAG, "[Langkah a] Lirik sinkron ditemukan dari /api/get untuk '[disamarkan]'")
                         return@withContext LrclibResult.Found(resultA.response)
                     } else {
                         // /get hanya mengembalikan plain lyrics, lanjut ke (b)
@@ -209,20 +209,20 @@ object LrclibApi {
                     attemptResult = resultA
                 }
                 is LrclibResult.Error -> {
-                    Log.w(TAG, "[Langkah a] /api/get error: ${resultA.message}, lanjut ke langkah (b)")
+                    Log.w(TAG, "lirik: sumber mengembalikan galat")
                     anyError = true
                     attemptResult = resultA
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "[Langkah a] Error pada /api/get: ${e.message}, lanjut ke langkah (b)")
+            Log.w(TAG, "[Langkah a] Error pada /api/get: ${e.javaClass.simpleName}, lanjut ke langkah (b)")
             anyError = true
             attemptResult = LrclibResult.Error(e.message)
         }
 
         // ── (b) api/search dengan track_name dan artist_name utama ──
         try {
-            Log.d(TAG, "[Langkah b] Mencoba /api/search: track_name='$normalizedTitle', artist_name='$primaryArtist'")
+            Log.d(TAG, "[Langkah b] Mencoba /api/search: track_name='[disamarkan]', artist_name='[disamarkan]'")
             val resultB = executeSearchUrl("$BASE_URL/search?track_name=${URLEncoder.encode(normalizedTitle, "UTF-8")}&artist_name=${URLEncoder.encode(primaryArtist, "UTF-8")}")
             when (resultB) {
                 is LrclibResult.Found -> {
@@ -238,7 +238,7 @@ object LrclibApi {
                     if (bestSyncedB != null) {
                         Log.d(
                             TAG,
-                            "[Langkah b] Lirik sinkron terbaik dipilih: id=${bestSyncedB.id}, track='${bestSyncedB.trackName}', " +
+                            "[Langkah b] Lirik sinkron terbaik dipilih: id=[disamarkan], track='[disamarkan]', " +
                                     "durasi=${bestSyncedB.durationSeconds}s"
                         )
                         return@withContext LrclibResult.Found(
@@ -259,19 +259,19 @@ object LrclibApi {
                     Log.d(TAG, "[Langkah b] /api/search tidak menemukan hasil (404)")
                 }
                 is LrclibResult.Error -> {
-                    Log.w(TAG, "[Langkah b] /api/search error: ${resultB.message}")
+                    Log.w(TAG, "lirik: sumber mengembalikan galat")
                     anyError = true
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "[Langkah b] Error pada /api/search: ${e.message}")
+            Log.w(TAG, "[Langkah b] Error pada /api/search: ${e.javaClass.simpleName}")
             anyError = true
         }
 
         // ── (c) api/search dengan q="artis utama judul" ──
         try {
             val query = "$primaryArtist $normalizedTitle".trim()
-            Log.d(TAG, "[Langkah c] Mencoba /api/search: q='$query'")
+            Log.d(TAG, "[Langkah c] Mencoba /api/search: q='[disamarkan]'")
             val resultC = executeSearchUrl("$BASE_URL/search?q=${URLEncoder.encode(query, "UTF-8")}")
             when (resultC) {
                 is LrclibResult.Found -> {
@@ -287,7 +287,7 @@ object LrclibApi {
                     if (bestSyncedC != null) {
                         Log.d(
                             TAG,
-                            "[Langkah c] Lirik sinkron terbaik dipilih: id=${bestSyncedC.id}, track='${bestSyncedC.trackName}', " +
+                            "[Langkah c] Lirik sinkron terbaik dipilih: id=[disamarkan], track='[disamarkan]', " +
                                     "durasi=${bestSyncedC.durationSeconds}s"
                         )
                         return@withContext LrclibResult.Found(
@@ -308,12 +308,12 @@ object LrclibApi {
                     Log.d(TAG, "[Langkah c] /api/search?q tidak menemukan hasil (404)")
                 }
                 is LrclibResult.Error -> {
-                    Log.w(TAG, "[Langkah c] /api/search?q error: ${resultC.message}")
+                    Log.w(TAG, "lirik: sumber mengembalikan galat")
                     anyError = true
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "[Langkah c] Error pada /api/search?q: ${e.message}")
+            Log.w(TAG, "[Langkah c] Error pada /api/search?q: ${e.javaClass.simpleName}")
             anyError = true
         }
 
@@ -322,12 +322,12 @@ object LrclibApi {
             Log.d(
                 TAG,
                 "[Langkah d] Second attempt dengan cleaned title+artist: " +
-                        "judul='$cleanedNormalizedTitle', artis='$cleanedPrimaryArtist'"
+                        "judul='[disamarkan]', artis='[disamarkan]'"
             )
 
             // (d-a) api/get dengan cleaned title+artist
             try {
-                Log.d(TAG, "[Langkah d-a] Mencoba /api/get dengan cleaned: track_name='$cleanedNormalizedTitle', artist_name='$cleanedPrimaryArtist'")
+                Log.d(TAG, "[Langkah d-a] Mencoba /api/get dengan cleaned: track_name='[disamarkan]', artist_name='[disamarkan]'")
                 val resultDa = executeGetRequest(cleanedNormalizedTitle, cleanedPrimaryArtist, durationSeconds)
                 when (resultDa) {
                     is LrclibResult.Found -> {
@@ -348,16 +348,16 @@ object LrclibApi {
                         Log.d(TAG, "[Langkah d-a] /api/get tidak menemukan hasil (404), lanjut ke (d-b)")
                     }
                     is LrclibResult.Error -> {
-                        Log.w(TAG, "[Langkah d-a] /api/get error: ${resultDa.message}, lanjut ke (d-b)")
+                        Log.w(TAG, "lirik: sumber mengembalikan galat")
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "[Langkah d-a] Error pada /api/get: ${e.message}, lanjut ke (d-b)")
+                Log.w(TAG, "[Langkah d-a] Error pada /api/get: ${e.javaClass.simpleName}, lanjut ke (d-b)")
             }
 
             // (d-b) api/search dengan cleaned title+artist
             try {
-                Log.d(TAG, "[Langkah d-b] Mencoba /api/search dengan cleaned: track_name='$cleanedNormalizedTitle', artist_name='$cleanedPrimaryArtist'")
+                Log.d(TAG, "[Langkah d-b] Mencoba /api/search dengan cleaned: track_name='[disamarkan]', artist_name='[disamarkan]'")
                 val resultDb = executeSearchUrl("$BASE_URL/search?track_name=${URLEncoder.encode(cleanedNormalizedTitle, "UTF-8")}&artist_name=${URLEncoder.encode(cleanedPrimaryArtist, "UTF-8")}")
                 when (resultDb) {
                     is LrclibResult.Found -> {
@@ -372,7 +372,7 @@ object LrclibApi {
                         if (bestSyncedDb != null) {
                             Log.d(
                                 TAG,
-                                "[Langkah d-b] Lirik sinkron terbaik dipilih: id=${bestSyncedDb.id}, track='${bestSyncedDb.trackName}'"
+                                "[Langkah d-b] Lirik sinkron terbaik dipilih: id=[disamarkan], track='[disamarkan]'"
                             )
                             return@withContext LrclibResult.Found(
                                 LrclibResponse(
@@ -387,17 +387,17 @@ object LrclibApi {
                         Log.d(TAG, "[Langkah d-b] /api/search tidak menemukan hasil (404)")
                     }
                     is LrclibResult.Error -> {
-                        Log.w(TAG, "[Langkah d-b] /api/search error: ${resultDb.message}")
+                        Log.w(TAG, "lirik: sumber mengembalikan galat")
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "[Langkah d-b] Error pada /api/search: ${e.message}")
+                Log.w(TAG, "[Langkah d-b] Error pada /api/search: ${e.javaClass.simpleName}")
             }
 
             // (d-c) api/search dengan q="cleaned artis cleaned judul"
             try {
                 val query = "$cleanedPrimaryArtist $cleanedNormalizedTitle".trim()
-                Log.d(TAG, "[Langkah d-c] Mencoba /api/search dengan cleaned: q='$query'")
+                Log.d(TAG, "[Langkah d-c] Mencoba /api/search dengan cleaned: q='[disamarkan]'")
                 val resultDc = executeSearchUrl("$BASE_URL/search?q=${URLEncoder.encode(query, "UTF-8")}")
                 when (resultDc) {
                     is LrclibResult.Found -> {
@@ -412,7 +412,7 @@ object LrclibApi {
                         if (bestSyncedDc != null) {
                             Log.d(
                                 TAG,
-                                "[Langkah d-c] Lirik sinkron terbaik dipilih: id=${bestSyncedDc.id}, track='${bestSyncedDc.trackName}'"
+                                "[Langkah d-c] Lirik sinkron terbaik dipilih: id=[disamarkan], track='[disamarkan]'"
                             )
                             return@withContext LrclibResult.Found(
                                 LrclibResponse(
@@ -427,18 +427,18 @@ object LrclibApi {
                         Log.d(TAG, "[Langkah d-c] /api/search?q tidak menemukan hasil (404)")
                     }
                     is LrclibResult.Error -> {
-                        Log.w(TAG, "[Langkah d-c] /api/search?q error: ${resultDc.message}")
+                        Log.w(TAG, "lirik: sumber mengembalikan galat")
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "[Langkah d-c] Error pada /api/search?q: ${e.message}")
+                Log.w(TAG, "[Langkah d-c] Error pada /api/search?q: ${e.javaClass.simpleName}")
             }
         }
 
         // Tidak ada versi tersinkron: kembalikan lirik biasa/instrumental bila ada
         val fallback = bestPlain
         if (fallback != null) {
-            Log.d(TAG, "LRCLIB hanya memiliki lirik biasa/instrumental untuk '$normalizedTitle'")
+            Log.d(TAG, "LRCLIB hanya memiliki lirik biasa/instrumental untuk '[disamarkan]'")
             return@withContext LrclibResult.Found(fallback)
         }
 
@@ -475,7 +475,7 @@ object LrclibApi {
         for (cand in candidates) {
             // 1. Cek kecocokan judul (case-insensitive)
             if (!isTitleMatch(cand.trackName, targetTitle)) {
-                Log.d(TAG, "[$stepTag] Kandidat #${cand.id} '${cand.trackName}' ditolak: judul tidak cocok dengan '$targetTitle'")
+                Log.d(TAG, "[$stepTag] Kandidat #[disamarkan] '[disamarkan]' ditolak: judul tidak cocok dengan '[disamarkan]'")
                 continue
             }
 
@@ -498,7 +498,7 @@ object LrclibApi {
             if (!durationDiffOk) {
                 Log.d(
                     TAG,
-                    "[$stepTag] Kandidat #${cand.id} '${cand.trackName}' ditolak: " +
+                    "[$stepTag] Kandidat #[disamarkan] '[disamarkan]' ditolak: " +
                             "selisih durasi ${diff}s melebihi toleransi ${
                                 if (hasSynced) "${DURATION_TOLERANCE_SECONDS}s" else "${DURATION_TOLERANCE_SECONDS_PLAIN}s"
                             } " +
@@ -509,7 +509,7 @@ object LrclibApi {
 
             Log.d(
                 TAG,
-                "[$stepTag] Kandidat #${cand.id} '${cand.trackName}' ('${cand.artistName}') diterima: " +
+                "[$stepTag] Kandidat #[disamarkan] '[disamarkan]' ('[disamarkan]') diterima: " +
                         "selisih durasi=${diff}s, synced=$hasSynced"
             )
 
@@ -596,7 +596,7 @@ object LrclibApi {
                 syncedLyrics = candidate.syncedLyrics
             ))
         } catch (e: Exception) {
-            Log.w(TAG, "Error parsing /get response: ${e.message}")
+            Log.w(TAG, "Error parsing /get response: ${e.javaClass.simpleName}")
             LrclibResult.Error(e.message)
         }
     }
@@ -616,7 +616,7 @@ object LrclibApi {
 
         val responseCode = conn.responseCode
         if (responseCode != 200) {
-            Log.w(TAG, "LRCLIB search mengembalikan kode HTTP $responseCode untuk $urlString")
+            Log.w(TAG, "LRCLIB search mengembalikan kode HTTP $responseCode untuk [disamarkan]")
             return emptyList()
         }
 
@@ -642,7 +642,7 @@ object LrclibApi {
 
         val responseCode = conn.responseCode
         if (responseCode != 200) {
-            Log.w(TAG, "LRCLIB search mengembalikan kode HTTP $responseCode untuk $urlString")
+            Log.w(TAG, "LRCLIB search mengembalikan kode HTTP $responseCode untuk [disamarkan]")
             return emptyList()
         }
 
@@ -667,7 +667,7 @@ object LrclibApi {
         val responseCode = conn.responseCode
         if (responseCode == 404) return LrclibResult.NotFound
         if (responseCode != 200) {
-            Log.w(TAG, "LRCLIB search mengembalikan kode HTTP $responseCode untuk $urlString")
+            Log.w(TAG, "LRCLIB search mengembalikan kode HTTP $responseCode untuk [disamarkan]")
             return LrclibResult.Error("HTTP $responseCode")
         }
 
@@ -684,10 +684,10 @@ object LrclibApi {
                 plainLyrics = null,
                 syncedLyrics = null
             )).also {
-                Log.d(TAG, "LRCLIB search mengembalikan ${list.size} kandidat untuk $urlString")
+                Log.d(TAG, "LRCLIB search mengembalikan ${list.size} kandidat untuk [disamarkan]")
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Error parsing search response: ${e.message}")
+            Log.w(TAG, "Error parsing search response: ${e.javaClass.simpleName}")
             LrclibResult.Error(e.message)
         }
     }

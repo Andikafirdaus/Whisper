@@ -91,16 +91,16 @@ object YouTubeMusicApi {
             }
             Result.success(map)
         } catch (e: UnknownHostException) {
-            Log.e(TAG, "Kategori mood gagal: tidak ada internet (${e.message})")
+            Log.e(TAG, "Kategori mood gagal: tidak ada internet")
             Result.failure(Exception("Tidak ada koneksi internet"))
         } catch (e: SocketTimeoutException) {
-            Log.e(TAG, "Kategori mood gagal: batas waktu terlampaui (${e.message})")
+            Log.e(TAG, "Kategori mood gagal: batas waktu terlampaui")
             Result.failure(Exception("Koneksi terlalu lama"))
         } catch (e: HttpException) {
-            Log.e(TAG, "Kategori mood gagal: ${e.message}")
+            Log.e(TAG, "Kategori mood gagal")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Kategori mood gagal: ${e.message}")
+            Log.e(TAG, "Kategori mood gagal")
             Result.failure(Exception("Gagal memuat kategori"))
         }
     }
@@ -122,16 +122,16 @@ object YouTubeMusicApi {
                 val sections = parseMoodCategoryContent(responseText)
                 Result.success(sections)
             } catch (e: UnknownHostException) {
-                Log.e(TAG, "Isi kategori mood gagal: tidak ada internet (${e.message})")
+                Log.e(TAG, "Isi kategori mood gagal: tidak ada internet")
                 Result.failure(Exception("Tidak ada koneksi internet"))
             } catch (e: SocketTimeoutException) {
-                Log.e(TAG, "Isi kategori mood gagal: batas waktu terlampaui (${e.message})")
+                Log.e(TAG, "Isi kategori mood gagal: batas waktu terlampaui")
                 Result.failure(Exception("Koneksi terlalu lama"))
             } catch (e: HttpException) {
-                Log.e(TAG, "Isi kategori mood gagal: ${e.message}")
+                Log.e(TAG, "Isi kategori mood gagal")
                 Result.failure(e)
             } catch (e: Exception) {
-                Log.e(TAG, "Isi kategori mood gagal: ${e.message}")
+                Log.e(TAG, "Isi kategori mood gagal")
                 Result.failure(Exception("Gagal memuat kategori"))
             }
         }
@@ -178,7 +178,7 @@ object YouTubeMusicApi {
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mem-parsing kategori mood: ${e.message}")
+            Log.e(TAG, "Gagal mem-parsing kategori mood")
         }
         return result
     }
@@ -255,7 +255,7 @@ object YouTubeMusicApi {
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mem-parsing isi kategori mood: ${e.message}")
+            Log.e(TAG, "Gagal mem-parsing isi kategori mood")
         }
         return results
     }
@@ -382,16 +382,16 @@ object YouTubeMusicApi {
             val songs = parseRadioFromResponse(responseText, trimmedId, seedArtist)
             Result.success(songs)
         } catch (e: UnknownHostException) {
-            Log.e(TAG, "Radio YouTube Music gagal: tidak ada internet (${e.message})")
+            Log.e(TAG, "Radio YouTube Music gagal: tidak ada internet (${e.javaClass.simpleName})")
             Result.failure(Exception("Tidak ada koneksi internet"))
         } catch (e: SocketTimeoutException) {
-            Log.e(TAG, "Radio YouTube Music gagal: batas waktu terlampaui (${e.message})")
+            Log.e(TAG, "Radio YouTube Music gagal: batas waktu terlampaui (${e.javaClass.simpleName})")
             Result.failure(Exception("Koneksi terlalu lama"))
         } catch (e: HttpException) {
-            Log.e(TAG, "Radio YouTube Music gagal: ${e.message}")
+            Log.e(TAG, "Radio YouTube Music gagal: ${e.javaClass.simpleName}")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Radio YouTube Music gagal: ${e.message}")
+            Log.e(TAG, "Radio YouTube Music gagal: ${e.javaClass.simpleName}")
             Result.failure(Exception("Gagal memuat radio"))
         }
     }
@@ -478,16 +478,16 @@ object YouTubeMusicApi {
             playlistSearchCache[trimmedQuery] = playlists
             Result.success(playlists)
         } catch (e: UnknownHostException) {
-            Log.e(TAG, "Pencarian playlist gagal: tidak ada internet (${e.message})")
+            Log.e(TAG, "Pencarian playlist gagal: tidak ada internet")
             Result.failure(Exception("Tidak ada koneksi internet"))
         } catch (e: SocketTimeoutException) {
-            Log.e(TAG, "Pencarian playlist gagal: batas waktu terlampaui (${e.message})")
+            Log.e(TAG, "Pencarian playlist gagal: batas waktu terlampaui")
             Result.failure(Exception("Koneksi terlalu lama"))
         } catch (e: HttpException) {
-            Log.e(TAG, "Pencarian playlist gagal: ${e.message}")
+            Log.e(TAG, "Pencarian playlist gagal")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Pencarian playlist gagal: ${e.message}")
+            Log.e(TAG, "Pencarian playlist gagal")
             Result.failure(Exception("Gagal memuat playlist"))
         }
     }
@@ -581,7 +581,7 @@ object YouTubeMusicApi {
 
             Result.success(lyricsText)
         } catch (e: Exception) {
-            Log.w(TAG, "Gagal mengambil lirik YouTube Music untuk $trimmedId: ${e.message}")
+            Log.w(TAG, "Gagal mengambil lirik YouTube Music untuk [disamarkan]: ${e.javaClass.simpleName}")
             Result.success(null)
         }
     }
@@ -655,16 +655,16 @@ object YouTubeMusicApi {
             albumBrowseCache[browseId] = details
             Result.success(details)
         } catch (e: UnknownHostException) {
-            Log.e(TAG, "Browse album gagal: tidak ada internet (${e.message})")
+            Log.e(TAG, "Browse album gagal: tidak ada internet (${e.javaClass.simpleName})")
             Result.failure(Exception("Tidak ada koneksi internet"))
         } catch (e: SocketTimeoutException) {
-            Log.e(TAG, "Browse album gagal: batas waktu terlampaui (${e.message})")
+            Log.e(TAG, "Browse album gagal: batas waktu terlampaui (${e.javaClass.simpleName})")
             Result.failure(Exception("Koneksi terlalu lama"))
         } catch (e: HttpException) {
-            Log.e(TAG, "Browse album gagal: ${e.message}")
+            Log.e(TAG, "Browse album gagal: ${e.javaClass.simpleName}")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Browse album gagal: ${e.message}")
+            Log.e(TAG, "Browse album gagal: ${e.javaClass.simpleName}")
             Result.failure(Exception("Gagal memuat album"))
         }
     }
@@ -684,16 +684,16 @@ object YouTubeMusicApi {
             playlistBrowseCache[browseId] = details
             Result.success(details)
         } catch (e: UnknownHostException) {
-            Log.e(TAG, "Browse playlist gagal: tidak ada internet (${e.message})")
+            Log.e(TAG, "Browse playlist gagal: tidak ada internet")
             Result.failure(Exception("Tidak ada koneksi internet"))
         } catch (e: SocketTimeoutException) {
-            Log.e(TAG, "Browse playlist gagal: batas waktu terlampaui (${e.message})")
+            Log.e(TAG, "Browse playlist gagal: batas waktu terlampaui")
             Result.failure(Exception("Koneksi terlalu lama"))
         } catch (e: HttpException) {
-            Log.e(TAG, "Browse playlist gagal: ${e.message}")
+            Log.e(TAG, "Browse playlist gagal")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Browse playlist gagal: ${e.message}")
+            Log.e(TAG, "Browse playlist gagal")
             Result.failure(Exception("Gagal memuat daftar putar"))
         }
     }
@@ -879,16 +879,16 @@ object YouTubeMusicApi {
             artistAllSongsCache[browseId] = allSongs
             Result.success(allSongs)
         } catch (e: UnknownHostException) {
-            Log.e(TAG, "Lagu artis gagal: tidak ada internet (${e.message})")
+            Log.e(TAG, "Lagu artis gagal: tidak ada internet (${e.javaClass.simpleName})")
             Result.failure(Exception("Tidak ada koneksi internet"))
         } catch (e: SocketTimeoutException) {
-            Log.e(TAG, "Lagu artis gagal: batas waktu (${e.message})")
+            Log.e(TAG, "Lagu artis gagal: batas waktu (${e.javaClass.simpleName})")
             Result.failure(Exception("Koneksi terlalu lama"))
         } catch (e: HttpException) {
-            Log.e(TAG, "Lagu artis gagal: ${e.message}")
+            Log.e(TAG, "Lagu artis gagal: ${e.javaClass.simpleName}")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Lagu artis gagal: ${e.message}")
+            Log.e(TAG, "Lagu artis gagal: ${e.javaClass.simpleName}")
             Result.failure(Exception("Gagal memuat lagu artis"))
         }
     }
@@ -1034,7 +1034,7 @@ object YouTubeMusicApi {
             artistReleasesCache[cacheKey] = releases
             Result.success(releases)
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal memuat rilisan artis: ${e.message}")
+            Log.e(TAG, "Gagal memuat rilisan artis: ${e.javaClass.simpleName}")
             Result.failure(Exception("Gagal memuat daftar rilisan: ${e.message}"))
         }
     }
@@ -1067,7 +1067,7 @@ object YouTubeMusicApi {
     /** Kirim permintaan continuation ke endpoint browse. */
     private fun executeContinuation(continuation: String): String? = runCatching {
         executePostRequest(BROWSE_URL, buildContinuationRequestBody(continuation))
-    }.onFailure { Log.w(TAG, "Continuation gagal: ${it.message}") }.getOrNull()
+    }.onFailure { Log.w(TAG, "Continuation gagal: ${it.javaClass.simpleName}") }.getOrNull()
 
     /** Body JSON untuk continuation: context + continuation saja. */
     private fun buildContinuationRequestBody(continuation: String): String {
@@ -1665,7 +1665,7 @@ object YouTubeMusicApi {
         val rootJson = try {
             JSONObject(jsonStr)
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mengurai JSON artis: ${e.message}")
+            Log.e(TAG, "Gagal mengurai JSON artis: ${e.javaClass.simpleName}")
             return emptyList()
         }
 
@@ -1756,7 +1756,7 @@ object YouTubeMusicApi {
         val rootJson = try {
             JSONObject(jsonStr)
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mengurai JSON album: ${e.message}")
+            Log.e(TAG, "Gagal mengurai JSON album: ${e.javaClass.simpleName}")
             return emptyList()
         }
 
@@ -1883,7 +1883,7 @@ object YouTubeMusicApi {
         val rootJson = try {
             JSONObject(jsonStr)
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mengurai JSON playlist: ${e.message}")
+            Log.e(TAG, "Gagal mengurai JSON playlist")
             return emptyList()
         }
 
@@ -2003,7 +2003,7 @@ object YouTubeMusicApi {
         val rootJson = try {
             JSONObject(jsonStr)
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mengurai respons album: ${e.message}")
+            Log.e(TAG, "Gagal mengurai respons album: ${e.javaClass.simpleName}")
             return AlbumDetails(browseId = browseId, title = "Album", artist = "Artis tidak diketahui")
         }
 
@@ -2205,7 +2205,7 @@ object YouTubeMusicApi {
         val rootJson = try {
             JSONObject(jsonStr)
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mengurai respons playlist: ${e.message}")
+            Log.e(TAG, "Gagal mengurai respons playlist")
             return OnlinePlaylistDetails(browseId = browseId, title = "Daftar Putar")
         }
 
@@ -2395,7 +2395,7 @@ object YouTubeMusicApi {
         val rootJson = try {
             JSONObject(jsonStr)
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mengurai respons artis: ${e.message}")
+            Log.e(TAG, "Gagal mengurai respons artis: ${e.javaClass.simpleName}")
             return ArtistDetails(browseId = browseId, name = "Artis")
         }
 

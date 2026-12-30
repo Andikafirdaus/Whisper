@@ -56,7 +56,7 @@ class AudioEventLogger(
     }
 
     override fun onAudioSinkError(eventTime: AnalyticsListener.EventTime, audioSinkError: Exception) {
-        log("audioSinkError", "error=${audioSinkError.message ?: audioSinkError.javaClass.simpleName}")
+        log("audioSinkError", "error=${audioSinkError.javaClass.simpleName}")
     }
 
     override fun onPlayerError(eventTime: AnalyticsListener.EventTime, error: PlaybackException) {

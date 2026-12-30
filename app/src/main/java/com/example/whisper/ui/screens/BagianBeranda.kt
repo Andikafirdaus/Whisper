@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.example.whisper.data.local.SampulSuasana
 import com.example.whisper.data.local.getSongKey
 import com.example.whisper.data.model.OnlinePlaylistSearchResult
 import com.example.whisper.data.model.Song
@@ -134,12 +135,12 @@ private val RotasiBesarSuasana = listOf(16f, 20f, 18f, 22f, 17f, 21f, 19f, 16f)
 private val RotasiKecilSuasana = listOf(-8f, -12f, -6f, -10f, -9f, -7f, -11f, -6f)
 
 @Composable
-internal fun MoodHeroCard(index: Int, label: String, onClick: () -> Unit) {
+internal fun MoodHeroCard(index: Int, label: String, sampul: SampulSuasana?, onClick: () -> Unit) {
     Box(Modifier.size(150.dp, 96.dp).kartuCari(18).clickable(role = Role.Button, onClick = onClick)) {
-        Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)
-            .size(56.dp).rotate(RotasiBesarSuasana[index]).background(GarisCari, RoundedCornerShape(12.dp)))
-        Box(Modifier.align(Alignment.TopEnd).offset(x = (-30).dp, y = 26.dp)
-            .size(38.dp).rotate(RotasiKecilSuasana[index]).background(AbuSampulCari, RoundedCornerShape(10.dp)))
+        ThumbnailArt(sampul?.besar, "", Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)
+            .size(56.dp).rotate(RotasiBesarSuasana[index]), RoundedCornerShape(12.dp), AbuSampulMood)
+        ThumbnailArt(sampul?.kecil, "", Modifier.align(Alignment.TopEnd).offset(x = (-30).dp, y = 26.dp)
+            .size(38.dp).rotate(RotasiKecilSuasana[index]), RoundedCornerShape(10.dp), AbuSampulMood)
         Text(label, Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 12.dp),
             fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = TeksCari)
     }

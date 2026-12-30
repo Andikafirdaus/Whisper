@@ -89,7 +89,6 @@ dependencies {
     // Media3
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
-    implementation(libs.androidx.media3.ui)
 
     // Room
     implementation(libs.androidx.room.runtime)

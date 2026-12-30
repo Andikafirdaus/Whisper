@@ -50,7 +50,7 @@ private class PreferensiJenisVideo(private val context: Context) : PenyimpananJe
     override fun baca(): String? = try {
         prefs().getString("ids", null)
     } catch (e: Exception) {
-        Log.w("MusikPlayer", "Gagal membaca peta jenis video", e)
+        Log.w("MusikPlayer", "Gagal membaca peta jenis video" + " (${e.javaClass.simpleName})")
         null
     }
 
@@ -58,7 +58,7 @@ private class PreferensiJenisVideo(private val context: Context) : PenyimpananJe
         try {
             prefs().edit().putString("ids", nilai).apply()
         } catch (e: Exception) {
-            Log.w("MusikPlayer", "Gagal menyimpan peta jenis video", e)
+            Log.w("MusikPlayer", "Gagal menyimpan peta jenis video" + " (${e.javaClass.simpleName})")
         }
     }
 }

@@ -51,7 +51,7 @@ object LyricsOvhApi {
             val lyrics = json.optString("lyrics").trim().takeIf { it.isNotEmpty() }
             Result.success(lyrics)
         } catch (e: Exception) {
-            Log.w(TAG, "Gagal mengambil lirik dari lyrics.ovh: ${e.message}")
+            Log.w(TAG, "Gagal mengambil lirik dari lyrics.ovh: ${e.javaClass.simpleName}")
             Result.failure(e)
         }
     }

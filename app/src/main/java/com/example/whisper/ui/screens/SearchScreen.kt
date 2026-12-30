@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.whisper.data.local.GenreCoverCache
+import com.example.whisper.data.local.SampulSuasana
 import com.example.whisper.data.model.AlbumSearchResult
 import com.example.whisper.data.model.ArtistSearchResult
 import com.example.whisper.data.model.MoodData
@@ -51,9 +53,8 @@ private val urutanKategoriCari = listOf(
 )
 
 @Composable
-fun SearchScreen(
-    initialMood: String? = null,
-    onMoodConsumed: () -> Unit = {},
+internal fun SearchScreen(
+    sampulSuasana: Map<String, SampulSuasana>,
     onPlaySong: (Song, List<Song>) -> Unit = { _, _ -> },
     onNavigateToArtist: (String) -> Unit = {},
     onNavigateToAlbum: (String) -> Unit = {},
@@ -82,6 +83,7 @@ fun SearchScreen(
     val barisSaran = remember(searchQuery, suggestions, entitas) {
         susunSaranCampuran(searchQuery, suggestions, entitas.artis, entitas.lagu, entitas.album)
     }
+    val kunciSaran = remember(barisSaran) { kunciItemDaftar("saran", barisSaran, BarisSaran::identitasDaftar) }
     val onlineState by onlineSearchViewModel.uiState.collectAsStateWithLifecycle()
     val selectedCategory by onlineSearchViewModel.selectedCategory.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -133,12 +135,6 @@ fun SearchScreen(
     }
 
     BackHandler(enabled = aktif, onBack = ::batal)
-    LaunchedEffect(initialMood) {
-        if (!initialMood.isNullOrBlank()) {
-            cari(initialMood)
-            onMoodConsumed()
-        }
-    }
     LaunchedEffect(aktif) {
         if (aktif && !sudahMencari) {
             focusRequester.requestFocus()
@@ -223,7 +219,8 @@ fun SearchScreen(
             when (tampilan) {
                 TampilanCari.Jelajah -> {
                     item("kolom_cari") { TombolKolomCari { aktif = true } }
-                    bagianJelajah(rekomendasiSiapPutar, searchHistory, sampulGenre, ::cari, onPlaySong)
+                    bagianJelajah(rekomendasiSiapPutar, searchHistory, sampulGenre, sampulSuasana,
+                        ::cari, onMoodSelected, onPlaySong)
                     artisUntukmu(artis, onNavigateToArtist)
                     tanggaLaguCari(tangga, onPlaySong, onOpenAddToPlaylist)
                     rilisBaruCari(rilis, onNavigateToAlbum)
@@ -254,7 +251,7 @@ fun SearchScreen(
                 }
                 TampilanCari.Saran -> {
                     if (barisSaran.isNotEmpty()) item("jarak_saran") { Spacer(Modifier.height(12.dp)) }
-                    items(barisSaran) { baris ->
+                    itemsIndexed(barisSaran, key = { index, _ -> kunciSaran[index] }) { _, baris ->
                         ItemSaranCari(baris, searchQuery, onKetuk = {
                             focusManager.clearFocus()
                             keyboard?.hide()

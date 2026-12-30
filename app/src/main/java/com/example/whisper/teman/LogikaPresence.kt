@@ -23,6 +23,8 @@ internal fun teksStatusTeman(online: Boolean, laguJudul: String?, laguArtis: Str
 internal fun sebaiknyaOnline(layarDepan: Boolean, sedangDiputar: Boolean): Boolean =
     layarDepan || sedangDiputar
 
+internal fun perluKeluarRuangSaatLogout(kodeRuang: String?): Boolean = !kodeRuang.isNullOrBlank()
+
 data class StatusTeman(val online: Boolean = false, val judul: String? = null, val artis: String? = null)
 
 // Nilai wire nonkosong untuk metadata sumber yang tidak memiliki artis.

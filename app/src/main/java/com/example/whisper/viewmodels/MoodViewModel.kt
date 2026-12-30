@@ -11,7 +11,8 @@ import com.example.whisper.data.remote.MoodCategorySection
 import com.example.whisper.data.remote.YouTubeMusicApi
 import com.example.whisper.data.repository.FavoritesRepository
 import com.example.whisper.data.repository.HistoryRepository
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +36,28 @@ data class MoodUiState(
     val isError: Boolean = false
 )
 
+private const val MAX_PLAYLISTS_PER_SECTION = 12
+internal const val COMMUNITY_SECTION_TITLE = "Dari komunitas"
+
+internal fun urutkanBagianMood(
+    resmi: List<MoodSectionUiState>,
+    komunitas: List<OnlinePlaylistSearchResult>
+): List<MoodSectionUiState> {
+    val idResmi = resmi.flatMap { it.playlists }.mapTo(hashSetOf()) { it.browseId }
+    val pilihan = komunitas.asSequence()
+        .filterNot { it.browseId in idResmi || isForeignRegion(it.title) }
+        .distinctBy { it.browseId }
+        .take(MAX_PLAYLISTS_PER_SECTION)
+        .toList()
+    return if (pilihan.isEmpty()) resmi else resmi + MoodSectionUiState(COMMUNITY_SECTION_TITLE, pilihan)
+}
+
+private fun isForeignRegion(text: String): Boolean {
+    if (text.isBlank()) return false
+    val lower = text.lowercase(Locale.ROOT)
+    return MoodData.foreignRegionKeywords.any { lower.contains(it) }
+}
+
 class MoodViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getDatabase(application)
@@ -49,106 +72,51 @@ class MoodViewModel(application: Application) : AndroidViewModel(application) {
 
         // Matikan bagian "Untukmu" untuk sementara. Set true untuk mengaktifkan kembali.
         private const val SHOW_FOR_YOU = false
-        private const val MAX_PLAYLISTS_PER_SECTION = 12
-        private const val COMMUNITY_SECTION_TITLE = "Dari komunitas"
     }
 
+    private var loadJob: Job? = null
+
     fun loadMood(moodTitle: String, forceRefresh: Boolean = false) {
+        loadJob?.cancel()
         val moodConfig = MoodData.getMoodByTitle(moodTitle)
-        val cached = memoryCache[moodConfig.title]
-        if (!forceRefresh && cached != null && !cached.isError && cached.sections.isNotEmpty()) {
-            _uiState.value = cached
+        if (forceRefresh) memoryCache.remove(moodConfig.title)
+        memoryCache[moodConfig.title]?.let {
+            _uiState.value = it
             return
         }
 
-        _uiState.value = MoodUiState(
-            mood = moodConfig,
-            sections = emptyList(),
-            isLoading = true
-        )
-
-        viewModelScope.launch(Dispatchers.IO) {
-            var officialErrored = false
-            var communityErrored = false
-
-            // 1) Ambil daftar kategori resmi.
-            val categoriesResult = YouTubeMusicApi.browseMoodCategories()
-            val matchedParams: String? = if (categoriesResult.isSuccess) {
-                findMatchingParams(
-                    categoriesResult.getOrNull().orEmpty(),
-                    moodConfig.categoryTitles
-                )
-            } else null
-
-            // 2) Tentukan params efektif (cocok dari daftar atau fallback cadangan).
-            val params: String? = matchedParams ?: moodConfig.fallbackParams
-
-            // 3) Fetch isi kategori resmi.
-            var officialSections: List<MoodSectionUiState> = emptyList()
-            if (params != null) {
-                val contentResult = YouTubeMusicApi.browseMoodCategory(params)
-                if (contentResult.isSuccess) {
-                    officialSections = processOfficialSections(
-                        contentResult.getOrNull().orEmpty(),
-                        moodConfig
-                    )
-                } else {
-                    officialErrored = true
-                }
-            } else {
-                // Tidak ada params (tidak cocok, tidak ada fallback).
-                if (categoriesResult.isFailure) {
-                    officialErrored = true
-                }
+        _uiState.value = MoodUiState(mood = moodConfig)
+        loadJob = viewModelScope.launch {
+            val official = async { loadOfficialSections(moodConfig) }
+            val community = async { YouTubeMusicApi.searchPlaylists(moodConfig.title) }
+            val officialResult = official.await()
+            val officialSections = officialResult.getOrNull().orEmpty()
+            if (officialSections.isNotEmpty()) {
+                _uiState.value = MoodUiState(mood = moodConfig, sections = officialSections, isLoading = false)
             }
 
-            // 4) Jika jalur resmi tidak menghasilkan satu bagian pun, gunakan cadangan komunitas.
-            var finalSections: List<MoodSectionUiState> = officialSections
-            if (finalSections.isEmpty()) {
-                val communityResult = YouTubeMusicApi.searchPlaylists(moodConfig.title)
-                if (communityResult.isSuccess) {
-                    val raw = communityResult.getOrNull().orEmpty()
-                    val filtered = raw
-                        .filterNot { isForeignRegion(it.title) }
-                        .distinctBy { it.browseId }
-                        .take(MAX_PLAYLISTS_PER_SECTION)
-                    if (filtered.isNotEmpty()) {
-                        finalSections = listOf(
-                            MoodSectionUiState(
-                                title = COMMUNITY_SECTION_TITLE,
-                                playlists = filtered,
-                                isLoading = false,
-                                isError = false
-                            )
-                        )
-                    }
-                } else {
-                    communityErrored = true
-                }
-            }
-
-            // 5) Bagian "Untukmu" untuk sementara dimatikan lewat flag.
-            val forYouSection: MoodSectionUiState? = if (SHOW_FOR_YOU) {
-                buildForYouSection(moodConfig)
-            } else null
-
-            val isError = finalSections.isEmpty() && officialErrored && communityErrored
-
+            val communityResult = community.await()
+            val sections = urutkanBagianMood(officialSections, communityResult.getOrNull().orEmpty())
             val finalState = MoodUiState(
                 mood = moodConfig,
-                forYouSection = forYouSection,
-                sections = finalSections,
+                forYouSection = if (SHOW_FOR_YOU) buildForYouSection(moodConfig) else null,
+                sections = sections,
                 isLoading = false,
-                isError = isError
+                isError = sections.isEmpty() && officialResult.isFailure && communityResult.isFailure
             )
-
             _uiState.value = finalState
-            if (!finalState.isError &&
-                (finalState.sections.isNotEmpty() || finalState.forYouSection != null)
-            ) {
+            if (sections.isNotEmpty() || (officialResult.isSuccess && communityResult.isSuccess)) {
                 memoryCache[moodConfig.title] = finalState
             }
         }
+    }
+
+    private suspend fun loadOfficialSections(mood: MoodConfig): Result<List<MoodSectionUiState>> {
+        val categories = YouTubeMusicApi.browseMoodCategories()
+        val params = findMatchingParams(categories.getOrNull().orEmpty(), mood.categoryTitles)
+            ?: mood.fallbackParams
+            ?: return categories.map { emptyList() }
+        return YouTubeMusicApi.browseMoodCategory(params).map { processOfficialSections(it, mood) }
     }
 
     /**
@@ -227,12 +195,6 @@ class MoodViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         return result
-    }
-
-    private fun isForeignRegion(text: String): Boolean {
-        if (text.isBlank()) return false
-        val lower = text.lowercase(Locale.ROOT)
-        return MoodData.foreignRegionKeywords.any { lower.contains(it) }
     }
 
     /**

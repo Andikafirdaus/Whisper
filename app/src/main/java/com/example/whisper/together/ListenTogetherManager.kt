@@ -26,7 +26,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -115,7 +114,8 @@ object ListenTogetherManager {
     private var isAutoPaused = false
     private var skipNextSync = false
 
-    private var lastSyncedQueueHash: Int = 0
+    @Volatile
+    private var lastSyncedQueueHash: Int? = null
     private var lastRemoteState: RoomState? = null
 
     // Estimasi selisih jam server vs lokal
@@ -261,9 +261,11 @@ object ListenTogetherManager {
                     val candidate = (1..6).map { ROOM_CODE_CHARS[Random.nextInt(ROOM_CODE_CHARS.length)] }.joinToString("")
                     val checkUrl = "$serverUrl/rooms/$candidate.json"
                     val request = Request.Builder().url(checkUrl).get().build()
-                    val response = httpClient.newCall(request).execute()
-                    val body = response.body?.string()?.trim()
-                    if (response.isSuccessful && (body == null || body == "null")) {
+                    val (sukses, body) = httpClient.newCall(request).execute().use { response ->
+                        val body = response.body?.string()?.trim()
+                        response.isSuccessful to body
+                    }
+                    if (sukses && (body == null || body == "null")) {
                         generatedCode = candidate
                         foundAvailableCode = true
                         break
@@ -291,6 +293,7 @@ object ListenTogetherManager {
                     if (p != null) {
                         val count = p.mediaItemCount
                         val q = mutableListOf<RoomSong>()
+                        val indeksDibagikan = mutableListOf<Int>()
                         for (i in 0 until count) {
                             val item = p.getMediaItemAt(i)
                             val vId = item.mediaId
@@ -299,6 +302,7 @@ object ListenTogetherManager {
                                     !vId.startsWith("content://") && !vId.startsWith("file://")
 
                             if (isOnline && vId.isNotBlank()) {
+                                indeksDibagikan.add(i)
                                 val meta = item.mediaMetadata
                                 q.add(
                                     RoomSong(
@@ -314,17 +318,16 @@ object ListenTogetherManager {
                             }
                         }
                         localQueue = q
-                        currentIndex = p.currentMediaItemIndex.coerceIn(0, (count - 1).coerceAtLeast(0))
+                        val indeksBersama = indeksDalamAntreanBersama(indeksDibagikan, p.currentMediaItemIndex)
+                        currentIndex = indeksBersama ?: p.currentMediaItemIndex.coerceIn(0, (count - 1).coerceAtLeast(0))
                         currentPositionMs = p.currentPosition.coerceAtLeast(0L)
                         isPlaying = p.isPlaying
-                        val currentItem = p.currentMediaItem
-                        currentVideoId = currentItem?.mediaId?.takeIf { !it.startsWith("content://") } ?: ""
+                        currentVideoId = indeksBersama?.let { q[it].videoId }.orEmpty()
                     }
                 }
 
                 localRev.set(1L)
                 val initialRev = 1L
-                lastSyncedQueueHash = localQueue.map { it.videoId }.hashCode()
 
                 val rootJson = JSONObject().apply {
                     put("host", deviceId)
@@ -362,12 +365,13 @@ object ListenTogetherManager {
                     .patch(rootJson.toString().toRequestBody(JSON_MEDIA_TYPE))
                     .build()
 
-                val patchRes = httpClient.newCall(patchReq).execute()
-                if (!patchRes.isSuccessful) {
+                val patchSukses = httpClient.newCall(patchReq).execute().use { it.isSuccessful }
+                if (!patchSukses) {
                     _uiState.update { it.copy(status = TogetherStatus.TidakTerhubung, pesanGalat = "Tidak dapat menghubungi server") }
                     return@launch
                 }
 
+                lastSyncedQueueHash = localQueue.map { it.videoId }.hashCode()
                 Log.d(TAG, "ListenTogether: ruang berhasil dibuat")
 
                 _uiState.update {
@@ -418,10 +422,12 @@ object ListenTogetherManager {
             try {
                 val getUrl = "$serverUrl/rooms/$code.json"
                 val req = Request.Builder().url(getUrl).get().build()
-                val res = httpClient.newCall(req).execute()
-                val bodyStr = res.body?.string()?.trim()
+                val (sukses, bodyStr) = httpClient.newCall(req).execute().use { response ->
+                    val body = response.body?.string()?.trim()
+                    response.isSuccessful to body
+                }
 
-                if (!res.isSuccessful || bodyStr == null || bodyStr == "null") {
+                if (!sukses || bodyStr == null || bodyStr == "null") {
                     _uiState.update { it.copy(status = TogetherStatus.TidakTerhubung, pesanGalat = "Kode ruang tidak ditemukan") }
                     return@launch
                 }
@@ -442,8 +448,9 @@ object ListenTogetherManager {
                     .url(memberUrl)
                     .patch(memberJson.toString().toRequestBody(JSON_MEDIA_TYPE))
                     .build()
-                httpClient.newCall(memberReq).execute()
+                httpClient.newCall(memberReq).execute().use { }
 
+                lastSyncedQueueHash = null
                 Log.d(TAG, "ListenTogether: bergabung ke ruang")
 
                 _uiState.update {
@@ -498,13 +505,13 @@ object ListenTogetherManager {
             }.toString().toRequestBody(JSON_MEDIA_TYPE)
 
             val t0 = System.currentTimeMillis()
-            httpClient.newCall(Request.Builder().url(patchUrl).patch(patchBody).build()).execute()
+            httpClient.newCall(Request.Builder().url(patchUrl).patch(patchBody).build()).execute().use { }
 
             val getUrl = "$serverUrl/rooms/$code/members/$deviceId/lastSeen.json"
-            val getRes = httpClient.newCall(Request.Builder().url(getUrl).get().build()).execute()
-            val t1 = System.currentTimeMillis()
-
-            val body = getRes.body?.string()?.trim()
+            val (t1, body) = httpClient.newCall(Request.Builder().url(getUrl).get().build()).execute().use { response ->
+                val t1 = System.currentTimeMillis()
+                t1 to response.body?.string()?.trim()
+            }
             val serverTs = body?.toLongOrNull()
             if (serverTs != null && serverTs > 0L) {
                 val roundTrip = (t0 + t1) / 2
@@ -529,7 +536,7 @@ object ListenTogetherManager {
                     val patchBody = JSONObject().apply {
                         put("lastSeen", JSONObject().put(".sv", "timestamp"))
                     }.toString().toRequestBody(JSON_MEDIA_TYPE)
-                    httpClient.newCall(Request.Builder().url(patchUrl).patch(patchBody).build()).execute()
+                    httpClient.newCall(Request.Builder().url(patchUrl).patch(patchBody).build()).execute().use { }
                 } catch (_: Exception) {
                 }
             }
@@ -579,33 +586,34 @@ object ListenTogetherManager {
                         .header("Accept", "text/event-stream")
                         .build()
 
-                    val response: Response = sseHttpClient.newCall(request).execute()
-                    if (!response.isSuccessful) {
-                        throw IOException("SSE HTTP ${response.code}")
-                    }
+                    sseHttpClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            throw IOException("SSE HTTP ${response.code}")
+                        }
 
-                    backoffIndex = 0 // Reset jeda jika sukses terhubung
-                    triggerFullRefetch(serverUrl, code, deviceId, debounceMs = 0L)
+                        backoffIndex = 0 // Reset jeda jika sukses terhubung
+                        triggerFullRefetch(serverUrl, code, deviceId, debounceMs = 0L)
 
-                    val stream = response.body?.byteStream()
-                    if (stream != null) {
-                        val reader = BufferedReader(InputStreamReader(stream, Charsets.UTF_8))
-                        var line: String? = null
-                        var currentEvent: String? = null
+                        val stream = response.body?.byteStream()
+                        if (stream != null) {
+                            val reader = BufferedReader(InputStreamReader(stream, Charsets.UTF_8))
+                            var line: String? = null
+                            var currentEvent: String? = null
 
-                        while (isActive && isConnected() && reader.readLine().also { line = it } != null) {
-                            val l = line?.trim() ?: continue
-                            if (l.isEmpty()) {
-                                currentEvent = null
-                                continue
-                            }
-                            if (l.startsWith("event:")) {
-                                currentEvent = l.removePrefix("event:").trim()
-                            } else if (l.startsWith("data:")) {
-                                if (currentEvent == "put" || currentEvent == "patch") {
-                                    triggerFullRefetch(serverUrl, code, deviceId, debounceMs = 150L)
-                                } else if (currentEvent == "cancel") {
-                                    _uiState.update { it.copy(pesanGalat = "Koneksi ruang dibatalkan oleh server") }
+                            while (isActive && isConnected() && reader.readLine().also { line = it } != null) {
+                                val l = line?.trim() ?: continue
+                                if (l.isEmpty()) {
+                                    currentEvent = null
+                                    continue
+                                }
+                                if (l.startsWith("event:")) {
+                                    currentEvent = l.removePrefix("event:").trim()
+                                } else if (l.startsWith("data:")) {
+                                    if (currentEvent == "put" || currentEvent == "patch") {
+                                        triggerFullRefetch(serverUrl, code, deviceId, debounceMs = 150L)
+                                    } else if (currentEvent == "cancel") {
+                                        _uiState.update { it.copy(pesanGalat = "Koneksi ruang dibatalkan oleh server") }
+                                    }
                                 }
                             }
                         }
@@ -630,9 +638,11 @@ object ListenTogetherManager {
             if (!isConnected()) return@launch
             try {
                 val getUrl = "$serverUrl/rooms/$code.json"
-                val res = httpClient.newCall(Request.Builder().url(getUrl).get().build()).execute()
-                val bodyStr = res.body?.string()?.trim()
-                if (res.isSuccessful && bodyStr != null && bodyStr != "null") {
+                val (sukses, bodyStr) = httpClient.newCall(Request.Builder().url(getUrl).get().build()).execute().use { response ->
+                    val body = response.body?.string()?.trim()
+                    response.isSuccessful to body
+                }
+                if (sukses && bodyStr != null && bodyStr != "null") {
                     val roomObj = JSONObject(bodyStr)
                     applyRoomSnapshot(roomObj, deviceId)
                 }
@@ -729,7 +739,7 @@ object ListenTogetherManager {
 
                 if (remoteVideoIds.isNotEmpty() && remoteVideoIds != localVideoIds) {
                     val mediaItems = remoteQueue.map { createOnlineMediaItem(it) }
-                    val targetIndex = index.coerceIn(0, mediaItems.lastIndex)
+                    val targetIndex = indeksTargetBareng(remoteVideoIds, videoId, index).coerceIn(0, mediaItems.lastIndex)
                     player.setMediaItems(mediaItems, targetIndex, expectedPositionMs.coerceAtLeast(0L))
                     player.prepare()
                     if (isPlaying) player.play() else player.pause()
@@ -739,8 +749,9 @@ object ListenTogetherManager {
                     val currentItem = player.currentMediaItem
                     val currentVideoId = currentItem?.mediaId
 
-                    if (currentIndex != index || (videoId.isNotBlank() && currentVideoId != videoId)) {
-                        val targetIndex = index.coerceIn(0, (player.mediaItemCount - 1).coerceAtLeast(0))
+                    val targetIndex = indeksTargetBareng(localVideoIds, videoId, index)
+                        .coerceIn(0, localVideoIds.lastIndex.coerceAtLeast(0))
+                    if (currentIndex != targetIndex || (videoId.isNotBlank() && currentVideoId != videoId)) {
                         player.seekTo(targetIndex, expectedPositionMs.coerceAtLeast(0L))
                         if (isPlaying) player.play() else player.pause()
                     } else {
@@ -773,10 +784,11 @@ object ListenTogetherManager {
         var isPlaying = false
         var hasLocalOnly = false
 
-        withContext(Dispatchers.Main) {
-            val p = current() ?: return@withContext
+        val playerTersedia = withContext(Dispatchers.Main) {
+            val p = current() ?: return@withContext false
             val count = p.mediaItemCount
             val q = mutableListOf<RoomSong>()
+            val indeksDibagikan = mutableListOf<Int>()
             for (i in 0 until count) {
                 val item = p.getMediaItemAt(i)
                 val vId = item.mediaId
@@ -785,6 +797,7 @@ object ListenTogetherManager {
                         (!vId.startsWith("content://") && !vId.startsWith("file://"))
 
                 if (isOnline && vId.isNotBlank()) {
+                    indeksDibagikan.add(i)
                     val meta = item.mediaMetadata
                     q.add(
                         RoomSong(
@@ -800,23 +813,25 @@ object ListenTogetherManager {
                 }
             }
             localQueue = q
-            currentIndex = p.currentMediaItemIndex.coerceIn(0, (count - 1).coerceAtLeast(0))
+            val indeksBersama = indeksDalamAntreanBersama(indeksDibagikan, p.currentMediaItemIndex)
+            currentIndex = indeksBersama ?: p.currentMediaItemIndex.coerceIn(0, (count - 1).coerceAtLeast(0))
             currentPositionMs = p.currentPosition.coerceAtLeast(0L)
             isPlaying = p.isPlaying
-            val currentItem = p.currentMediaItem
-            currentVideoId = currentItem?.mediaId?.takeIf { !it.startsWith("content://") } ?: ""
+            currentVideoId = indeksBersama?.let { q[it].videoId }.orEmpty()
+            true
         }
+        if (!playerTersedia) return
 
         if (hasLocalOnly) {
             _uiState.update { it.copy(localOnlyNote = "Lagu lokal tidak dibagikan") }
         }
 
         val queueHash = localQueue.map { it.videoId }.hashCode()
-        val queueChanged = queueHash != lastSyncedQueueHash
+        val queueChanged = perluKirimAntrean(lastSyncedQueueHash, queueHash)
         val rev = localRev.incrementAndGet()
 
         try {
-            if (queueChanged && localQueue.isNotEmpty()) {
+            if (queueChanged) {
                 val rootPatch = JSONObject().apply {
                     val queueArr = JSONArray()
                     localQueue.forEach { rs ->
@@ -841,14 +856,15 @@ object ListenTogetherManager {
                 }
 
                 val patchUrl = "$serverUrl/rooms/$code.json?print=silent"
-                httpClient.newCall(
+                val sukses = httpClient.newCall(
                     Request.Builder()
                         .url(patchUrl)
                         .patch(rootPatch.toString().toRequestBody(JSON_MEDIA_TYPE))
                         .build()
-                ).execute()
-
-                lastSyncedQueueHash = queueHash
+                ).execute().use { it.isSuccessful }
+                if (tandaiHashAntrean(sukses) && _uiState.value.kodeRuang == code) {
+                    lastSyncedQueueHash = queueHash
+                }
             } else {
                 val statePatch = JSONObject().apply {
                     put("videoId", currentVideoId)
@@ -866,7 +882,7 @@ object ListenTogetherManager {
                         .url(patchUrl)
                         .patch(statePatch.toString().toRequestBody(JSON_MEDIA_TYPE))
                         .build()
-                ).execute()
+                ).execute().use { }
             }
         } catch (_: Exception) {
         }
@@ -875,7 +891,7 @@ object ListenTogetherManager {
     /**
      * Keluar dari ruang bersama. Pemutaran lokal tetap berjalan.
      */
-    fun leaveRoom(context: Context) {
+    fun leaveRoom(context: Context): Job? {
         val serverUrl = TogetherPreferences(context).serverUrl
         val code = _uiState.value.kodeRuang
         val deviceId = TogetherPreferences(context).deviceId
@@ -902,20 +918,22 @@ object ListenTogetherManager {
             )
         }
 
-        if (serverUrl.isNotBlank() && !code.isNullOrBlank()) {
+        return if (serverUrl.isNotBlank() && !code.isNullOrBlank()) {
             managerScope.launch {
                 try {
                     // Hapus data member sendiri
                     val delMemberUrl = "$serverUrl/rooms/$code/members/$deviceId.json?print=silent"
-                    httpClient.newCall(Request.Builder().url(delMemberUrl).delete().build()).execute()
+                    httpClient.newCall(Request.Builder().url(delMemberUrl).delete().build()).execute().use { }
 
                     // Periksa apakah masih ada member lain yang online
                     val getUrl = "$serverUrl/rooms/$code/members.json"
-                    val res = httpClient.newCall(Request.Builder().url(getUrl).get().build()).execute()
-                    val body = res.body?.string()?.trim()
+                    val (sukses, body) = httpClient.newCall(Request.Builder().url(getUrl).get().build()).execute().use { response ->
+                        val body = response.body?.string()?.trim()
+                        response.isSuccessful to body
+                    }
 
                     var anyOtherOnline = false
-                    if (res.isSuccessful && body != null && body != "null") {
+                    if (sukses && body != null && body != "null") {
                         val membersObj = JSONObject(body)
                         val nowServer = serverNow()
                         val keys = membersObj.keys()
@@ -934,13 +952,13 @@ object ListenTogetherManager {
 
                     if (!anyOtherOnline) {
                         val delRoomUrl = "$serverUrl/rooms/$code.json?print=silent"
-                        httpClient.newCall(Request.Builder().url(delRoomUrl).delete().build()).execute()
+                        httpClient.newCall(Request.Builder().url(delRoomUrl).delete().build()).execute().use { }
                         Log.d(TAG, "ListenTogether: ruang dihapus karena tidak ada anggota aktif")
                     }
                 } catch (_: Exception) {
                 }
             }
-        }
+        } else null
     }
 
     fun clearError() {
