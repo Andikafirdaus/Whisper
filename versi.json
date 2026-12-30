@@ -1,9 +1,9 @@
 {
-  "versionCode": 5,
-  "versionName": "3.1",
-  "minVersionCode": 3,
-  "url": "https://github.com/Andikafirdaus/Whisper/releases/latest",
-  "apkUrl": "https://github.com/Andikafirdaus/Whisper/releases/download/v3.1/Whisper.apk",
-  "sha256": "a1f255f77051800bf015267f355fac193a35838d9413d297ecff24a843a8efc1",
-  "catatan": "Ikon notifikasi baru dan perapian kode."
+    "versionCode":  6,
+    "versionName":  "3.2",
+    "minVersionCode":  3,
+    "url":  "https://github.com/Andikafirdaus/Whisper/releases/latest",
+    "apkUrl":  "https://github.com/Andikafirdaus/Whisper/releases/download/v3.2/Whisper.apk",
+    "sha256":  "5217d8d58acb0262302a349b8694bf0b76d41168d474f0fb8f112c7e4d8feeeb",
+    "catatan":  "Pembaruan besar: tampilan baru serba hitam putih, AutoMix, fitur teman dan Bareng, Mood, ikon baru, performa lebih ringan, dan pembaruan langsung dari aplikasi."
 }
