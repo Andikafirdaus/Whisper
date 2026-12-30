@@ -34,6 +34,7 @@ import android.os.Bundle
 import android.os.Process
 import com.example.whisper.together.TogetherStatus
 import com.example.whisper.MainActivity
+import com.example.whisper.R
 import com.example.whisper.data.remote.PasanganVideo
 import com.example.whisper.data.remote.ResolvedStream
 import com.example.whisper.data.remote.TINGGI_VIDEO_BAWAAN
@@ -480,7 +481,9 @@ class MusicService : MediaSessionService() {
             .build()
 
         setMediaNotificationProvider(
-            DefaultMediaNotificationProvider.Builder(this).build()
+            DefaultMediaNotificationProvider.Builder(this).build().apply {
+                setSmallIcon(R.drawable.ic_notification)
+            }
         )
 
         kualitasVideoJob = serviceScope.launch {
