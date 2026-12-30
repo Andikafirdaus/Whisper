@@ -174,7 +174,10 @@ fun AppRoot(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> playerViewModel.matikanVideo(true)
-                Lifecycle.Event.ON_START -> playerViewModel.matikanVideo(false)
+                Lifecycle.Event.ON_START -> {
+                    playerViewModel.matikanVideo(false)
+                    updateViewModel.periksaSaatDibuka()
+                }
                 Lifecycle.Event.ON_RESUME -> updateViewModel.cekIzinKembali()
                 else -> Unit
             }

@@ -18,6 +18,31 @@ data class UpdateData(
 
 enum class KeputusanUpdate { Tidak, Opsional, Paksa }
 
+internal sealed interface HasilCekUpdate {
+    data class Berhasil(val data: UpdateData, val keputusan: KeputusanUpdate) : HasilCekUpdate
+    data object Gagal : HasilCekUpdate
+}
+
+internal fun pesanCekManual(hasil: HasilCekUpdate): String? = when (hasil) {
+    HasilCekUpdate.Gagal -> "Gagal memeriksa pembaruan. Periksa koneksi internet."
+    is HasilCekUpdate.Berhasil -> when (hasil.keputusan) {
+        KeputusanUpdate.Tidak -> "Aplikasi sudah versi terbaru."
+        KeputusanUpdate.Opsional, KeputusanUpdate.Paksa -> null
+    }
+}
+
+internal fun bolehMulaiCekUpdate(
+    manual: Boolean,
+    sedangMemeriksa: Boolean,
+    updateBerjalan: Boolean,
+    mulaiTerakhir: Long?,
+    sekarang: Long
+): Boolean = !sedangMemeriksa && !updateBerjalan &&
+    (manual || mulaiTerakhir == null || sekarang - mulaiTerakhir >= 30_000L)
+
+internal fun tampilkanHasilUpdate(hasil: HasilCekUpdate.Berhasil, ditolakSesi: Long?, manual: Boolean): Boolean =
+    tampilkanUpdate(hasil.keputusan, hasil.data.versionCode, if (manual) null else ditolakSesi)
+
 private const val REPO_PATH = "/Andikafirdaus/Whisper/"
 private val sha256Pattern = Regex("[0-9a-fA-F]{64}")
 

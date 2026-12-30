@@ -11,22 +11,22 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.whisper.utils.HasilCekUpdate
 import com.example.whisper.utils.KeputusanUpdate
 import com.example.whisper.utils.UpdateData
 import com.example.whisper.utils.UpdateHelper
 import com.example.whisper.utils.arsipValid
+import com.example.whisper.utils.bolehMulaiCekUpdate
 import com.example.whisper.utils.cocokSha256
 import com.example.whisper.utils.keputusanUpdate
 import com.example.whisper.utils.parseUpdate
 import com.example.whisper.utils.persenUnduh
-import com.example.whisper.utils.tampilkanUpdate
+import com.example.whisper.utils.pesanCekManual
+import com.example.whisper.utils.tampilkanHasilUpdate
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
@@ -50,6 +50,9 @@ internal sealed interface StatusUpdate {
     data object SiapPasang : StatusUpdate
     data object PerluIzin : StatusUpdate
     data class Gagal(val jenis: JenisGagalUpdate) : StatusUpdate
+
+    val berjalan: Boolean
+        get() = this is Mengunduh || this == PerluIzin || this == SiapPasang
 }
 internal data class TawaranUpdate(val data: UpdateData, val keputusan: KeputusanUpdate)
 
@@ -62,34 +65,51 @@ internal class UpdateViewModel(private val app: Application) : AndroidViewModel(
     val tawaran = _tawaran.asStateFlow()
     private val _status = MutableStateFlow<StatusUpdate>(StatusUpdate.Awal)
     val status = _status.asStateFlow()
-    private val _memeriksa = MutableStateFlow(true)
+    private val _memeriksa = MutableStateFlow(false)
     val memeriksa = _memeriksa.asStateFlow()
     private var pekerjaan: Job? = null
-
-    private val pemeriksaan = synchronized(scopeProses) {
-        cekProses ?: scopeProses.async { cekVersi() }.also { cekProses = it }
-    }
+    private var pekerjaanCek: Job? = null
+    private var mulaiCekTerakhir: Long? = null
+    private var ditolakSesi: Long? = null
 
     init {
-        viewModelScope.launch {
-            _tawaran.value = hasilTawaran()
-            _memeriksa.value = false
+        val penolakanLama = prefs.all.keys.filter { it.startsWith(KEY_PENOLAKAN) }
+        if (penolakanLama.isNotEmpty()) {
+            prefs.edit().apply { penolakanLama.forEach { remove(it) } }.apply()
         }
     }
 
-    private suspend fun hasilTawaran() = pemeriksaan.await()?.takeIf {
-        val kode = it.data.versionCode
-        tampilkanUpdate(it.keputusan, kode, prefs.all["$KEY_PENOLAKAN$kode"] as? Long)
-    }
+    fun periksaSaatDibuka() = mulaiCek(manual = false)
 
-    fun tampilkanHasilCek() {
-        if (_memeriksa.value || _tawaran.value != null) return
-        viewModelScope.launch {
-            val hasil = hasilTawaran()
-            if (hasil == null) Toast.makeText(app, "Tidak ada pembaruan yang tersedia.", Toast.LENGTH_SHORT).show()
-            else {
-                _status.value = StatusUpdate.Awal
-                _tawaran.value = hasil
+    fun tampilkanHasilCek() = mulaiCek(manual = true)
+
+    private fun mulaiCek(manual: Boolean) {
+        val sekarang = SystemClock.elapsedRealtime()
+        val bolehMulai = bolehMulaiCekUpdate(
+            manual = manual,
+            sedangMemeriksa = pekerjaanCek?.isActive == true,
+            updateBerjalan = _status.value.berjalan || pekerjaan?.isActive == true,
+            mulaiTerakhir = mulaiCekTerakhir,
+            sekarang = sekarang
+        )
+        if (!bolehMulai) return
+        mulaiCekTerakhir = sekarang
+        if (!manual) ditolakSesi = null
+        _memeriksa.value = true
+        pekerjaanCek = viewModelScope.launch {
+            try {
+                val hasil = withContext(Dispatchers.IO) { cekVersi() }
+                if (hasil is HasilCekUpdate.Berhasil) {
+                    _status.value = StatusUpdate.Awal
+                    _tawaran.value = if (tampilkanHasilUpdate(hasil, ditolakSesi, manual)) {
+                        TawaranUpdate(hasil.data, hasil.keputusan)
+                    } else null
+                }
+                if (manual) {
+                    pesanCekManual(hasil)?.let { Toast.makeText(app, it, Toast.LENGTH_SHORT).show() }
+                }
+            } finally {
+                _memeriksa.value = false
             }
         }
     }
@@ -97,8 +117,8 @@ internal class UpdateViewModel(private val app: Application) : AndroidViewModel(
     fun nanti() {
         val aktif = _tawaran.value ?: return
         if (aktif.keputusan != KeputusanUpdate.Opsional || _status.value is StatusUpdate.Mengunduh) return
-        val kode = aktif.data.versionCode
-        prefs.edit().putLong("$KEY_PENOLAKAN$kode", kode).apply()
+        ditolakSesi = aktif.data.versionCode
+        _status.value = StatusUpdate.Awal
         _tawaran.value = null
     }
 
@@ -142,7 +162,7 @@ internal class UpdateViewModel(private val app: Application) : AndroidViewModel(
 
     fun perbarui() {
         val data = _tawaran.value?.data ?: return
-        if (pekerjaan?.isActive == true || _status.value is StatusUpdate.Mengunduh) return
+        if (pekerjaanCek?.isActive == true || pekerjaan?.isActive == true || _status.value is StatusUpdate.Mengunduh) return
         val url = data.apkUrl ?: return bukaBrowser()
         _status.value = StatusUpdate.Mengunduh(null)
         pekerjaan = viewModelScope.launch {
@@ -186,7 +206,7 @@ internal class UpdateViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    private suspend fun cekVersi(): TawaranUpdate? = try {
+    private suspend fun cekVersi(): HasilCekUpdate = try {
         sementara.delete()
         // Berkas alur lama ditulis langsung tanpa verifikasi atau penanda kelengkapan.
         File(app.cacheDir, "update.apk").delete()
@@ -202,15 +222,17 @@ internal class UpdateViewModel(private val app: Application) : AndroidViewModel(
             if (sumber.request(65537L)) return@konsumsi null
             parseUpdate(sumber.readUtf8())
         }
-        data?.let {
-            prefs.edit().putLong(KEY_TERAKHIR, it.versionCode).apply()
-            if (terpasang >= it.versionCode) folder.deleteRecursively()
-            TawaranUpdate(it, keputusanUpdate(terpasang, it))
+        if (data == null) {
+            HasilCekUpdate.Gagal
+        } else {
+            prefs.edit().putLong(KEY_TERAKHIR, data.versionCode).apply()
+            if (terpasang >= data.versionCode) folder.deleteRecursively()
+            HasilCekUpdate.Berhasil(data, keputusanUpdate(terpasang, data))
         }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
-        null
+        HasilCekUpdate.Gagal
     }
 
     private suspend fun unduh(url: String) {
@@ -287,11 +309,9 @@ internal class UpdateViewModel(private val app: Application) : AndroidViewModel(
         const val KEY_PENOLAKAN = "update_rejected_version_code"
         const val KEY_TERAKHIR = "update_last_version_code"
         val clientCek = UpdateHelper.client.newBuilder()
-            .callTimeout(8, TimeUnit.SECONDS).followSslRedirects(false).build()
+            .callTimeout(15, TimeUnit.SECONDS).followSslRedirects(false).build()
         val clientUnduh = UpdateHelper.client.newBuilder()
             .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
             .followRedirects(true).followSslRedirects(false).build()
-        val scopeProses = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        var cekProses: kotlinx.coroutines.Deferred<TawaranUpdate?>? = null
     }
 }

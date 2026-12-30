@@ -246,8 +246,8 @@ fun SettingsScreen(
                         PemisahPengaturan()
                         BarisPengaturan(
                             "Periksa pembaruan",
-                            if (sedangPeriksaUpdate) "Memeriksa..." else "Lihat hasil pemeriksaan pembaruan",
-                            onClick = onPeriksaUpdate
+                            if (sedangPeriksaUpdate) "Memeriksa..." else "Cek versi terbaru secara online",
+                            onClick = if (sedangPeriksaUpdate) null else onPeriksaUpdate
                         )
                     }
                 }

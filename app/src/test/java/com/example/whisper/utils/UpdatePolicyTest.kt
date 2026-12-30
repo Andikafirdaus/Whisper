@@ -1,5 +1,7 @@
 package com.example.whisper.utils
 
+import com.example.whisper.viewmodels.JenisGagalUpdate
+import com.example.whisper.viewmodels.StatusUpdate
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -64,4 +66,66 @@ class UpdatePolicyTest {
     @Test fun arsipPaketBeda() = assertFalse(arsipValid("other", 10, "app", 10))
     @Test fun arsipVersiRendah() = assertFalse(arsipValid("app", 9, "app", 10))
     @Test fun arsipNull() { assertFalse(arsipValid(null, 10, "app", 10)); assertFalse(arsipValid("app", null, "app", 10)) }
+
+    @Test fun cekOtomatisPertamaBolehDimulai() =
+        assertTrue(bolehMulaiCekUpdate(false, false, false, null, 0))
+
+    @Test fun cekOtomatisSebelum30DetikDilewati() =
+        assertFalse(bolehMulaiCekUpdate(false, false, false, 1_000, 30_999))
+
+    @Test fun cekOtomatisTepat30DetikBolehDimulai() =
+        assertTrue(bolehMulaiCekUpdate(false, false, false, 1_000, 31_000))
+
+    @Test fun cekManualAbaikanThrottle() =
+        assertTrue(bolehMulaiCekUpdate(true, false, false, 1_000, 1_001))
+
+    @Test fun cekBerikutnyaDilewatiJikaCekMasihBerjalan() {
+        for (manual in listOf(false, true)) {
+            assertFalse(bolehMulaiCekUpdate(manual, true, false, null, 0))
+        }
+    }
+
+    @Test fun cekDilewatiSelamaUnduhIzinAtauPasang() {
+        val aktif = listOf(StatusUpdate.Mengunduh(null), StatusUpdate.PerluIzin, StatusUpdate.SiapPasang)
+        for (status in aktif) {
+            for (manual in listOf(false, true)) {
+                assertFalse(bolehMulaiCekUpdate(manual, false, status.berjalan, null, 0))
+            }
+        }
+    }
+
+    @Test fun cekDiizinkanSaatAwalAtauSetelahGagalUnduh() {
+        for (status in listOf(StatusUpdate.Awal, StatusUpdate.Gagal(JenisGagalUpdate.Unduh))) {
+            assertTrue(bolehMulaiCekUpdate(false, false, status.berjalan, null, 0))
+        }
+    }
+
+    @Test fun pesanManualMembedakanGagalDanSudahTerbaru() {
+        assertEquals("Gagal memeriksa pembaruan. Periksa koneksi internet.", pesanCekManual(HasilCekUpdate.Gagal))
+        val terbaru = HasilCekUpdate.Berhasil(data, keputusanUpdate(data.versionCode, data))
+        assertEquals(KeputusanUpdate.Tidak, terbaru.keputusan)
+        assertEquals("Aplikasi sudah versi terbaru.", pesanCekManual(terbaru))
+        assertFalse(tampilkanHasilUpdate(terbaru, ditolakSesi = null, manual = true))
+    }
+
+    @Test fun hasilOpsionalDanPaksaTidakMemunculkanToast() {
+        assertNull(pesanCekManual(HasilCekUpdate.Berhasil(data, KeputusanUpdate.Opsional)))
+        assertNull(pesanCekManual(HasilCekUpdate.Berhasil(data, KeputusanUpdate.Paksa)))
+    }
+
+    @Test fun opsionalTampilLagiSetelahPenolakanSesiDireset() {
+        val hasil = HasilCekUpdate.Berhasil(data, KeputusanUpdate.Opsional)
+        assertFalse(tampilkanHasilUpdate(hasil, ditolakSesi = data.versionCode, manual = false))
+        assertTrue(tampilkanHasilUpdate(hasil, ditolakSesi = null, manual = false))
+    }
+
+    @Test fun cekManualAbaikanPenolakanSesi() {
+        val hasil = HasilCekUpdate.Berhasil(data, KeputusanUpdate.Opsional)
+        assertTrue(tampilkanHasilUpdate(hasil, ditolakSesi = data.versionCode, manual = true))
+    }
+
+    @Test fun updatePaksaTidakTundukPadaPenolakanSesi() {
+        val hasil = HasilCekUpdate.Berhasil(data, KeputusanUpdate.Paksa)
+        assertTrue(tampilkanHasilUpdate(hasil, ditolakSesi = data.versionCode, manual = false))
+    }
 }
